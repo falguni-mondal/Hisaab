@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+:root {
+  /* 60:30:10 Light Mode */
+  --canvas: #F8F7F4;          /* 60% Warm Alabaster */
+  --surface: #FFFFFF;         /* 30% Elevated cards */
+  --ink: #132238;             /* 30% Deep Slate Navy */
+  --ink-muted: #52627A;
+  --border: #E5E3DC;
+  --accent: #0D9488;          /* 10% Vibrant Emerald Teal */
+  --accent-fg: #FFFFFF;
+
+  /* Semantic Status */
+  --status-income: #16A34A;
+  --status-expense: #E11D48;
+  --status-pending: #D97706;
+}
+
+.dark {
+  /* 60:30:10 Dark Mode */
+  --canvas: #0E1116;          /* 60% Deep Obsidian */
+  --surface: #18202C;         /* 30% Midnight Slate */
+  --ink: #F1F5F9;             /* 30% Chalk */
+  --ink-muted: #94A3B8;
+  --border: #263142;
+  --accent: #14B8A6;          /* 10% Luminous Teal */
+  --accent-fg: #042F2E;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-income: var(--status-income);
+  --color-expense: var(--status-expense);
+  --color-pending: var(--status-pending);
+
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+.tabular-money {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}

@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js & Static Export (Capacitor)
+.next/
+.next
+out/
+next-env.d.ts
+
+# Cloudflare Workers / OpenNext / Wrangler
+.open-next/
+.wrangler/
+
+# Environment & Local Secrets
+.env
+.env.local
+.env.*.local
+.dev.vars
+.dev.vars.*
+
+# Native Mobile Builds (Capacitor 8 — Phase 14)
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+*.keystore
+*.jks
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/
+
+# Logs & Diagnostics
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+
+# TypeScript
+*.tsbuildinfo
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
