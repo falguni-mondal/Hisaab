@@ -1,0 +1,1050 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import {
+  ArrowRight,
+  BarChart3,
+  Coins,
+  FileText,
+  MessageCircle,
+  Pencil,
+  Plane,
+  Plus,
+  Receipt,
+  Scale,
+  Smartphone,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { MoneyInput } from "@/components/ui/money-input";
+import { PrivacyAmount } from "@/components/ui/privacy-amount";
+import {
+  createSyncMeta,
+  getLocalDb,
+  softDeleteRecord,
+  touchSyncMeta,
+} from "@/lib/dexie";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import {
+  buildTripWhatsAppSummaryUrl,
+  buildUpiPayUri,
+  computeTripAnalytics,
+  TRIP_CATEGORIES,
+} from "@/modules/trip/settlement-engine";
+import { exportTripPdf } from "@/modules/trip/trip-exports";
+import { ExpenseSheet } from "@/modules/trip/expense-sheet";
+import { cn } from "@/lib/utils";
+import type {
+  Paise,
+  Trip,
+  TripExpense,
+  TripKittyDeposit,
+  TripMember,
+} from "@/types/hisaab";
+
+export function TripModule() {
+  const locale = useWorkspaceStore((s) => s.locale);
+
+  const trips = useLiveQuery(async () => {
+    const all = await getLocalDb().trips.toArray();
+    return all
+      .filter((t) => t.deletedAt === null)
+      .sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }, []);
+
+  const [activeTripId, setActiveTripId] = useState<string | null>(null);
+  const activeTrip: Trip | null = useMemo(() => {
+    if (!trips || trips.length === 0) return null;
+    return trips.find((t) => t.id === activeTripId) ?? trips[0];
+  }, [trips, activeTripId]);
+
+  const members = useLiveQuery(async () => {
+    if (!activeTrip) return [] as TripMember[];
+    const rows = await getLocalDb()
+      .tripMembers.where("tripId")
+      .equals(activeTrip.id)
+      .toArray();
+    return rows
+      .filter((m) => m.deletedAt === null)
+      .sort((a, b) => a.createdAt - b.createdAt);
+  }, [activeTrip?.id]);
+
+  const deposits = useLiveQuery(async () => {
+    if (!activeTrip) return [] as TripKittyDeposit[];
+    const rows = await getLocalDb()
+      .tripKittyDeposits.where("tripId")
+      .equals(activeTrip.id)
+      .toArray();
+    return rows
+      .filter((d) => d.deletedAt === null)
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [activeTrip?.id]);
+
+  const expenses = useLiveQuery(async () => {
+    if (!activeTrip) return [] as TripExpense[];
+    const rows = await getLocalDb()
+      .tripExpenses.where("tripId")
+      .equals(activeTrip.id)
+      .toArray();
+    return rows
+      .filter((e) => e.deletedAt === null)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  }, [activeTrip?.id]);
+
+  const [subTab, setSubTab] = useState<"expenses" | "settle" | "analytics">(
+    "expenses"
+  );
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  // Sheets
+  const [tripSheetOpen, setTripSheetOpen] = useState(false);
+  const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
+  const [memberSheetOpen, setMemberSheetOpen] = useState(false);
+  const [kittySheetOpen, setKittySheetOpen] = useState(false);
+  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
+
+  // Trip Form
+  const [tTitle, setTTitle] = useState("");
+  const [tStart, setTStart] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [tEnd, setTEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tKitty, setTKitty] = useState(true);
+
+  // Member Form
+  const [mName, setMName] = useState("");
+  const [mPhone, setMPhone] = useState("");
+  const [mUpi, setMUpi] = useState("");
+
+  // Kitty Deposit Form
+  const [kMemberId, setKMemberId] = useState("");
+  const [kAmount, setKAmount] = useState<Paise>(0);
+  const [kDate, setKDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [kNote, setKNote] = useState("");
+
+  const safeMembers = members ?? [];
+  const safeDeposits = deposits ?? [];
+  const safeExpenses = expenses ?? [];
+
+  const analytics = useMemo(() => {
+    if (!activeTrip) return null;
+    return computeTripAnalytics({
+      trip: activeTrip,
+      members: safeMembers,
+      deposits: safeDeposits,
+      expenses: safeExpenses,
+    });
+  }, [activeTrip, safeMembers, safeDeposits, safeExpenses]);
+
+  const memberNameMap = useMemo(
+    () => new Map(safeMembers.map((m) => [m.id, m.name])),
+    [safeMembers]
+  );
+
+  // Trip CRUD
+  const openCreateTrip = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    setEditingTrip(null);
+    setTTitle("");
+    setTStart(today);
+    setTEnd(today);
+    setTKitty(true);
+    setTripSheetOpen(true);
+  };
+
+  const openEditTrip = (trip: Trip) => {
+    setEditingTrip(trip);
+    setTTitle(trip.title);
+    setTStart(trip.startDate);
+    setTEnd(trip.endDate);
+    setTKitty(trip.kittyEnabled);
+    setTripSheetOpen(true);
+  };
+
+  const handleSaveTrip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = tTitle.trim();
+    if (!title) return;
+    const db = getLocalDb();
+
+    if (editingTrip) {
+      await db.trips.update(editingTrip.id, {
+        title,
+        startDate: tStart,
+        endDate: tEnd,
+        kittyEnabled: tKitty,
+        ...touchSyncMeta(),
+      });
+    } else {
+      const created: Trip = {
+        ...createSyncMeta(),
+        title,
+        startDate: tStart,
+        endDate: tEnd,
+        kittyEnabled: tKitty,
+        publicShareId: null,
+      };
+      await db.trips.add(created);
+      setActiveTripId(created.id);
+    }
+    setTripSheetOpen(false);
+  };
+
+  const handleDeleteTrip = async (trip: Trip) => {
+    if (!window.confirm(`Delete trip "${trip.title}"?`)) return;
+    await softDeleteRecord(getLocalDb().trips, trip.id);
+    setActiveTripId(null);
+    setTripSheetOpen(false);
+  };
+
+  // Member CRUD
+  const handleAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeTrip || !mName.trim()) return;
+    await getLocalDb().tripMembers.add({
+      ...createSyncMeta(),
+      tripId: activeTrip.id,
+      name: mName.trim(),
+      phone: mPhone.trim(),
+      upiId: mUpi.trim(),
+    });
+    setMName("");
+    setMPhone("");
+    setMUpi("");
+  };
+
+  const handleDeleteMember = async (m: TripMember) => {
+    if (
+      !window.confirm(
+        `Remove "${m.name}"? Existing expenses referencing them will keep their math intact.`
+      )
+    ) {
+      return;
+    }
+    await softDeleteRecord(getLocalDb().tripMembers, m.id);
+  };
+
+  // Kitty Deposit CRUD
+  const handleAddDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetMember = kMemberId || safeMembers[0]?.id;
+    if (!activeTrip || !targetMember || kAmount <= 0) return;
+
+    await getLocalDb().tripKittyDeposits.add({
+      ...createSyncMeta(),
+      tripId: activeTrip.id,
+      memberId: targetMember,
+      amount: kAmount,
+      date: kDate,
+      note: kNote.trim(),
+    });
+    setKAmount(0);
+    setKNote("");
+  };
+
+  const handleWhatsAppSummary = () => {
+    if (!activeTrip || !analytics) return;
+    const url = buildTripWhatsAppSummaryUrl({
+      trip: activeTrip,
+      analytics,
+      locale,
+    });
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handlePdfExport = async () => {
+    if (!activeTrip || !analytics) return;
+    setExportingPdf(true);
+    try {
+      await exportTripPdf({
+        trip: activeTrip,
+        expenses: safeExpenses,
+        analytics,
+        locale,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h1 className="font-display text-2xl font-bold text-ink">
+            Trip &amp; Group Split
+          </h1>
+          {activeTrip && analytics && (
+            <span className="rounded-full bg-accent/12 px-2.5 py-0.5 text-xs font-semibold text-accent">
+              {analytics.tripDays}d · {safeMembers.length} travelers
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeTrip && (
+            <>
+              <button
+                type="button"
+                onClick={() => setMemberSheetOpen(true)}
+                className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent flex items-center gap-1.5 cursor-pointer"
+              >
+                <Users className="h-4 w-4 text-accent" />
+                Members ({safeMembers.length})
+              </button>
+              {activeTrip.kittyEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKMemberId(safeMembers[0]?.id ?? "");
+                    setKittySheetOpen(true);
+                  }}
+                  className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Coins className="h-4 w-4 text-warning" />
+                  Kitty Pool
+                </button>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={openCreateTrip}
+            className="min-h-[42px] px-3.5 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            New Trip
+          </button>
+        </div>
+      </div>
+
+      {/* Trip Switcher Strip */}
+      {trips && trips.length > 0 && (
+        <div
+          data-lenis-prevent=""
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
+          {trips.map((t) => {
+            const selected = activeTrip?.id === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTripId(t.id)}
+                className={cn(
+                  "shrink-0 min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 cursor-pointer",
+                  selected
+                    ? "bg-ink text-surface border-ink"
+                    : "bg-surface text-ink border-border hover:border-accent/60"
+                )}
+              >
+                <Plane className="h-3.5 w-3.5 opacity-80" />
+                <span>{t.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {trips && trips.length === 0 && (
+        <div className="rounded-3xl bg-surface border border-border p-8 text-center space-y-4">
+          <div className="h-12 w-12 rounded-2xl bg-accent/12 text-accent flex items-center justify-center mx-auto">
+            <Plane className="h-6 w-6" />
+          </div>
+          <div className="max-w-md mx-auto space-y-1">
+            <h2 className="font-display text-lg font-bold text-ink">
+              Plan a trip or group expense ledger
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Track shared Kitty advance pools, split bills by Equal, Exact,
+              Percentage, or Shares, and compute the fewest possible settlement
+              transfers.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openCreateTrip}
+            className="min-h-[44px] px-5 rounded-xl bg-accent text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Create First Trip
+          </button>
+        </div>
+      )}
+
+      {activeTrip && analytics && (
+        <>
+          {/* KPI Summary Strip */}
+          <div className="rounded-2xl bg-surface border border-border p-4 shadow-xs space-y-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="rounded-xl bg-canvas p-3">
+                <div className="text-[11px] text-ink-muted">Total Spend</div>
+                <PrivacyAmount
+                  paise={analytics.totalSpend}
+                  omitZeroPaise
+                  className="text-base font-bold text-ink mt-0.5"
+                />
+              </div>
+              <div className="rounded-xl bg-canvas p-3">
+                <div className="text-[11px] text-ink-muted">Avg / Person</div>
+                <PrivacyAmount
+                  paise={analytics.avgPerPerson}
+                  omitZeroPaise
+                  className="text-base font-bold text-accent mt-0.5"
+                />
+              </div>
+              <div className="rounded-xl bg-canvas p-3">
+                <div className="text-[11px] text-ink-muted">
+                  Avg / Day ({analytics.tripDays}d)
+                </div>
+                <PrivacyAmount
+                  paise={analytics.avgPerDay}
+                  omitZeroPaise
+                  className="text-base font-bold text-ink mt-0.5"
+                />
+              </div>
+              {activeTrip.kittyEnabled ? (
+                <div className="rounded-xl bg-canvas p-3">
+                  <div className="text-[11px] text-ink-muted">
+                    Kitty Remaining
+                  </div>
+                  <PrivacyAmount
+                    paise={analytics.kittyRemaining}
+                    omitZeroPaise
+                    className={cn(
+                      "text-base font-bold mt-0.5",
+                      analytics.kittyRemaining < 0
+                        ? "text-expense"
+                        : "text-income"
+                    )}
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl bg-canvas p-3">
+                  <div className="text-[11px] text-ink-muted">Transfers Needed</div>
+                  <div className="font-mono text-base font-bold text-ink mt-0.5">
+                    {analytics.transfers.length}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Sub-Tabs & Export Actions */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="inline-flex rounded-xl bg-surface border border-border p-1">
+              <button
+                type="button"
+                onClick={() => setSubTab("expenses")}
+                className={cn(
+                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+                  subTab === "expenses"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink"
+                )}
+              >
+                <Receipt className="h-3.5 w-3.5" />
+                Expenses ({safeExpenses.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab("settle")}
+                className={cn(
+                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+                  subTab === "settle"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink"
+                )}
+              >
+                <Scale className="h-3.5 w-3.5" />
+                Settle ({analytics.transfers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab("analytics")}
+                className={cn(
+                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer",
+                  subTab === "analytics"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink"
+                )}
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                Analytics
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleWhatsAppSummary}
+                className="min-h-[36px] px-3 rounded-xl bg-income/12 text-income text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp Card
+              </button>
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={() => void handlePdfExport()}
+                className="min-h-[36px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <FileText className="h-3.5 w-3.5 text-expense" />
+                {exportingPdf ? "..." : "PDF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => openEditTrip(activeTrip)}
+                className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-border text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
+              >
+                Settings
+              </button>
+            </div>
+          </div>
+
+          {/* Prompt to Add Members First */}
+          {safeMembers.length === 0 ? (
+            <div className="rounded-2xl bg-surface border border-dashed border-border p-8 text-center space-y-3">
+              <Users className="h-7 w-7 text-accent mx-auto" />
+              <p className="text-sm font-semibold text-ink">
+                Add trip members to start splitting expenses
+              </p>
+              <button
+                type="button"
+                onClick={() => setMemberSheetOpen(true)}
+                className="min-h-[44px] px-4 rounded-xl bg-accent text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                Add Trip Members
+              </button>
+            </div>
+          ) : subTab === "expenses" ? (
+            <div className="space-y-3">
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingExpense(null);
+                    setExpenseSheetOpen(true);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Expense
+                </button>
+              </div>
+
+              {safeExpenses.length === 0 ? (
+                <div className="rounded-2xl bg-surface border border-dashed border-border p-10 text-center text-xs text-ink-muted">
+                  No expenses logged yet. Tap <strong>Add Expense</strong> to
+                  record your first bill.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {safeExpenses.map((exp) => {
+                    const cat = TRIP_CATEGORIES.find(
+                      (c) => c.id === exp.category
+                    );
+                    const payerLabel = exp.paidFromKitty
+                      ? "Paid from Kitty Pool"
+                      : exp.payers
+                          .map(
+                            (p) =>
+                              memberNameMap.get(p.memberId) ?? "Former Member"
+                          )
+                          .join(" + ");
+
+                    return (
+                      <div
+                        key={exp.id}
+                        className="rounded-2xl bg-surface border border-border p-4 shadow-xs flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-ink">
+                              {exp.title}
+                            </span>
+                            <span className="rounded-full bg-canvas border border-border px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-muted">
+                              {cat?.label ?? exp.category}
+                            </span>
+                            <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-semibold capitalize text-accent">
+                              {exp.splitMethod}
+                            </span>
+                          </div>
+                          <p className="text-xs text-ink-muted truncate">
+                            {exp.date} · {payerLabel} · split among{" "}
+                            {exp.shares.length}
+                            {exp.note ? ` · ${exp.note}` : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <PrivacyAmount
+                            paise={exp.totalAmount}
+                            omitZeroPaise
+                            className="text-sm font-bold text-ink"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingExpense(exp);
+                              setExpenseSheetOpen(true);
+                            }}
+                            aria-label="Edit expense"
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-ink-muted hover:bg-canvas hover:text-ink cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void softDeleteRecord(
+                                getLocalDb().tripExpenses,
+                                exp.id
+                              )
+                            }
+                            aria-label="Delete expense"
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-ink-muted hover:bg-expense/12 hover:text-expense cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : subTab === "settle" ? (
+            <div className="space-y-4">
+              {/* Greedy Min-Cash-Flow Transfers */}
+              <div className="rounded-2xl bg-surface border border-border p-4 shadow-xs space-y-3">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Min-Cash-Flow Settlement Plan
+                  </h2>
+                  <p className="text-xs text-ink-muted">
+                    Exact fewest transfers needed to settle all group dues
+                    {activeTrip.kittyEnabled ? " including Kitty refunds." : "."}
+                  </p>
+                </div>
+
+                {analytics.transfers.length === 0 ? (
+                  <div className="rounded-xl bg-income/10 border border-income/30 p-4 text-xs font-semibold text-income">
+                    Everyone is settled — zero transfers required!
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {analytics.transfers.map((t, idx) => (
+                      <div
+                        key={`${t.fromId}-${t.toId}-${idx}`}
+                        className="rounded-xl bg-canvas border border-border p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                          <span>{t.fromName}</span>
+                          <ArrowRight className="h-4 w-4 text-accent" />
+                          <span>{t.toName}</span>
+                          {t.isKittyRefund && (
+                            <span className="rounded-full bg-income/12 px-2 py-0.5 text-[10px] font-semibold text-income">
+                              Kitty Refund
+                            </span>
+                          )}
+                          {t.isKittyTopUp && (
+                            <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">
+                              Kitty Top-Up
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <PrivacyAmount
+                            paise={t.amount}
+                            className="text-sm font-bold text-accent"
+                          />
+                          {t.toUpiId && !t.isKittyTopUp && (
+                            <a
+                              href={buildUpiPayUri({
+                                upiId: t.toUpiId,
+                                payeeName: t.toName,
+                                amountPaise: t.amount,
+                                note: `${activeTrip.title} Settlement`,
+                              })}
+                              className="min-h-[36px] px-2.5 rounded-lg bg-accent text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                            >
+                              <Smartphone className="h-3.5 w-3.5" />
+                              UPI Pay
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Per-Person Ledger */}
+              <div className="rounded-2xl bg-surface border border-border overflow-hidden shadow-xs">
+                <div data-lenis-prevent="" className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-border bg-canvas/70 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                        <th className="py-3 pl-4 pr-2">Member</th>
+                        <th className="py-3 px-2 text-right">Paid + Kitty</th>
+                        <th className="py-3 px-2 text-right">Fair Share</th>
+                        <th className="py-3 pl-2 pr-4 text-right">Net</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.balances.map((b) => (
+                        <tr
+                          key={b.memberId}
+                          className="border-b border-border/60 last:border-0"
+                        >
+                          <td className="py-3 pl-4 pr-2 font-semibold text-ink">
+                            {b.name}
+                          </td>
+                          <td className="py-3 px-2 text-right">
+                            <PrivacyAmount
+                              paise={b.totalContributed}
+                              omitZeroPaise
+                            />
+                          </td>
+                          <td className="py-3 px-2 text-right">
+                            <PrivacyAmount
+                              paise={b.totalConsumed}
+                              omitZeroPaise
+                            />
+                          </td>
+                          <td className="py-3 pl-2 pr-4 text-right font-bold">
+                            <PrivacyAmount
+                              paise={b.netBalance}
+                              showSign
+                              omitZeroPaise
+                              className={
+                                b.netBalance > 0
+                                  ? "text-income"
+                                  : b.netBalance < 0
+                                    ? "text-expense"
+                                    : "text-ink-muted"
+                              }
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Category Analytics Tab */
+            <div className="rounded-2xl bg-surface border border-border p-4 shadow-xs space-y-4">
+              <h2 className="font-display text-base font-bold text-ink">
+                Category Spend Breakdown
+              </h2>
+              {analytics.categories.length === 0 ? (
+                <p className="text-xs text-ink-muted">
+                  Add expenses to see category analytics.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {analytics.categories.map((cat) => (
+                    <div key={cat.category} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-ink">
+                          {cat.label}
+                        </span>
+                        <span className="font-mono text-ink-muted">
+                          <PrivacyAmount
+                            paise={cat.amount}
+                            omitZeroPaise
+                            className="text-ink font-semibold"
+                          />{" "}
+                          ({cat.percent}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full rounded-full bg-canvas overflow-hidden">
+                        <div
+                          style={{
+                            width: `${Math.min(100, cat.percent)}%`,
+                            backgroundColor: cat.color,
+                          }}
+                          className="h-full rounded-full"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Create / Edit Trip Sheet */}
+      <BottomSheet
+        open={tripSheetOpen}
+        onClose={() => setTripSheetOpen(false)}
+        title={editingTrip ? "Trip Settings" : "Create New Trip"}
+      >
+        <form onSubmit={(e) => void handleSaveTrip(e)} className="space-y-3.5">
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-ink-muted">
+              Trip Name *
+            </span>
+            <input
+              type="text"
+              required
+              value={tTitle}
+              onChange={(e) => setTTitle(e.target.value)}
+              placeholder="e.g. Darjeeling Road Trip 2026"
+              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+            />
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-muted">
+                Start Date
+              </span>
+              <input
+                type="date"
+                value={tStart}
+                onChange={(e) => setTStart(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 font-mono text-sm text-ink"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-muted">
+                End Date
+              </span>
+              <input
+                type="date"
+                value={tEnd}
+                onChange={(e) => setTEnd(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 font-mono text-sm text-ink"
+              />
+            </label>
+          </div>
+
+          <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={tKitty}
+              onChange={(e) => setTKitty(e.target.checked)}
+              className="h-4 w-4 accent-accent rounded"
+            />
+            <span className="text-xs text-ink">
+              Enable Trip Advance Pool (Kitty Mode)
+            </span>
+          </label>
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            {editingTrip ? (
+              <button
+                type="button"
+                onClick={() => void handleDeleteTrip(editingTrip)}
+                className="min-h-[44px] px-3.5 rounded-xl bg-expense/12 text-expense text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete Trip
+              </button>
+            ) : (
+              <div />
+            )}
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 rounded-xl bg-accent text-white text-sm font-semibold cursor-pointer"
+            >
+              {editingTrip ? "Save Trip" : "Create Trip"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* Members Manager Sheet */}
+      {activeTrip && (
+        <BottomSheet
+          open={memberSheetOpen}
+          onClose={() => setMemberSheetOpen(false)}
+          title="Trip Members"
+          description={`${activeTrip.title} · Add UPI IDs for 1-tap settlement`}
+        >
+          <div className="space-y-4">
+            <form onSubmit={(e) => void handleAddMember(e)} className="space-y-2.5">
+              <input
+                type="text"
+                required
+                value={mName}
+                onChange={(e) => setMName(e.target.value)}
+                placeholder="Traveler name *"
+                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={mPhone}
+                  onChange={(e) => setMPhone(e.target.value)}
+                  placeholder="Phone (optional)"
+                  className="w-full min-h-[42px] rounded-xl bg-canvas border border-border px-3 font-mono text-xs text-ink"
+                />
+                <input
+                  type="text"
+                  value={mUpi}
+                  onChange={(e) => setMUpi(e.target.value)}
+                  placeholder="UPI ID (optional)"
+                  className="w-full min-h-[42px] rounded-xl bg-canvas border border-border px-3 font-mono text-xs text-ink"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                Add Member
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {safeMembers.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-canvas border border-border px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-ink">
+                      {m.name}
+                    </div>
+                    <div className="text-[11px] text-ink-muted font-mono truncate">
+                      {[m.phone, m.upiId].filter(Boolean).join(" · ") ||
+                        "No phone/UPI"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteMember(m)}
+                    aria-label={`Remove ${m.name}`}
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* Kitty Pool Deposits Sheet */}
+      {activeTrip && analytics && (
+        <BottomSheet
+          open={kittySheetOpen}
+          onClose={() => setKittySheetOpen(false)}
+          title="Trip Advance Pool (Kitty)"
+          description={`Deposited: ₹${(analytics.kittyDeposited / 100).toFixed(0)} · Spent: ₹${(analytics.kittySpent / 100).toFixed(0)}`}
+        >
+          <div className="space-y-4">
+            <form onSubmit={(e) => void handleAddDeposit(e)} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                <select
+                  value={kMemberId || safeMembers[0]?.id || ""}
+                  onChange={(e) => setKMemberId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-xs text-ink"
+                >
+                  {safeMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <MoneyInput valuePaise={kAmount} onChangePaise={setKAmount} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="date"
+                  value={kDate}
+                  onChange={(e) => setKDate(e.target.value)}
+                  className="w-full min-h-[42px] rounded-xl bg-canvas border border-border px-3 font-mono text-xs text-ink"
+                />
+                <input
+                  type="text"
+                  value={kNote}
+                  onChange={(e) => setKNote(e.target.value)}
+                  placeholder="Note (e.g. Advance)"
+                  className="w-full min-h-[42px] rounded-xl bg-canvas border border-border px-3 text-xs text-ink"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={kAmount <= 0 || safeMembers.length === 0}
+                className="w-full min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Add Kitty Deposit
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {safeDeposits.map((d) => (
+                <div
+                  key={d.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-canvas border border-border px-3.5 py-2.5"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-ink">
+                      {memberNameMap.get(d.memberId) ?? "Former Member"}
+                    </div>
+                    <div className="text-[11px] text-ink-muted">
+                      {d.date}
+                      {d.note ? ` · ${d.note}` : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <PrivacyAmount
+                      paise={d.amount}
+                      omitZeroPaise
+                      className="text-xs font-bold text-income"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void softDeleteRecord(
+                          getLocalDb().tripKittyDeposits,
+                          d.id
+                        )
+                      }
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* Add / Edit Expense Sheet */}
+      {activeTrip && (
+        <ExpenseSheet
+          open={expenseSheetOpen}
+          onClose={() => setExpenseSheetOpen(false)}
+          trip={activeTrip}
+          members={safeMembers}
+          editingExpense={editingExpense}
+        />
+      )}
+    </section>
+  );
+}
