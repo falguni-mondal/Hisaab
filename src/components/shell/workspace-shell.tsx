@@ -14,14 +14,9 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
 import type { ModuleId, Paise } from "@/types/hisaab";
+import { CalculatorModule } from "@/modules/calculator/calculator-module";
 
-function ModulePlaceholder({
-  id,
-  label,
-}: {
-  id: ModuleId;
-  label: string;
-}) {
+function ModulePlaceholder({ id, label }: { id: ModuleId; label: string }) {
   const [samplePaise, setSamplePaise] = useState<Paise>(12500050);
 
   return (
@@ -33,7 +28,8 @@ function ModulePlaceholder({
               {label}
             </h1>
             <p className="text-xs text-ink-muted mt-0.5">
-              Module ready for build · ID: <code className="font-mono">{id}</code>
+              Module ready for build · ID:{" "}
+              <code className="font-mono">{id}</code>
             </p>
           </div>
           <PrivacyAmount
@@ -46,10 +42,7 @@ function ModulePlaceholder({
           <span className="text-xs font-medium text-ink-muted">
             MoneyInput + PrivacyAmount Live Check
           </span>
-          <MoneyInput
-            valuePaise={samplePaise}
-            onChangePaise={setSamplePaise}
-          />
+          <MoneyInput valuePaise={samplePaise} onChangePaise={setSamplePaise} />
         </label>
       </div>
     </section>
@@ -102,7 +95,11 @@ export function WorkspaceShell() {
                 aria-hidden={!isActive}
                 className={cn(isActive ? "block" : "hidden")}
               >
-                <ModulePlaceholder id={item.id} label={item.label} />
+                {item.id === "calculator" ? (
+                  <CalculatorModule />
+                ) : (
+                  <ModulePlaceholder id={item.id} label={item.label} />
+                )}
               </div>
             );
           })}
