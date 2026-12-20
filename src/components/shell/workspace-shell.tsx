@@ -15,6 +15,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
 import type { ModuleId, Paise } from "@/types/hisaab";
 import { CalculatorModule } from "@/modules/calculator/calculator-module";
+import { WalletModule } from "@/modules/wallet/wallet-module";
 
 function ModulePlaceholder({ id, label }: { id: ModuleId; label: string }) {
   const [samplePaise, setSamplePaise] = useState<Paise>(12500050);
@@ -95,7 +96,9 @@ export function WorkspaceShell() {
                 aria-hidden={!isActive}
                 className={cn(isActive ? "block" : "hidden")}
               >
-                {item.id === "calculator" ? (
+                {item.id === "wallet" ? (
+                  <WalletModule />
+                ) : item.id === "calculator" ? (
                   <CalculatorModule />
                 ) : (
                   <ModulePlaceholder id={item.id} label={item.label} />

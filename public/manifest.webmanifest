@@ -1,0 +1,10 @@
+{
+  "name": "Hisaab — Smart Financial & Calculation Suite",
+  "short_name": "Hisaab",
+  "description": "Offline-first personal & group finance suite for India.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F7F4",
+  "theme_color": "#0D9488",
+  "orientation": "portrait-primary"
+}

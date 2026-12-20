@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable, type Table } from "dexie";
+import Dexie, { type EntityTable } from "dexie";
 import type {
   AppMetaRecord,
   BusinessProfile,
@@ -131,8 +131,8 @@ export function touchSyncMeta(): Pick<SyncableEntity, "updatedAt" | "syncStatus"
 }
 
 /** Soft-deletes a record (tombstone) so cloud sync propagates deletions cleanly. */
-export async function softDeleteRecord<T extends SyncableEntity>(
-  table: Table<T, string>,
+export async function softDeleteRecord(
+  table: { update: (key: string, changes: never) => Promise<number> },
   id: string
 ): Promise<void> {
   const now = Date.now();
