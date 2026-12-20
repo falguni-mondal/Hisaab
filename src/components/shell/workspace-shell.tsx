@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import type { ModuleId, Paise } from "@/types/hisaab";
 import { CalculatorModule } from "@/modules/calculator/calculator-module";
 import { WalletModule } from "@/modules/wallet/wallet-module";
+import { DebtModule } from "@/modules/debt/debt-module";
 
 function ModulePlaceholder({ id, label }: { id: ModuleId; label: string }) {
   const [samplePaise, setSamplePaise] = useState<Paise>(12500050);
@@ -98,6 +99,8 @@ export function WorkspaceShell() {
               >
                 {item.id === "wallet" ? (
                   <WalletModule />
+                ) : item.id === "debt" ? (
+                  <DebtModule />
                 ) : item.id === "calculator" ? (
                   <CalculatorModule />
                 ) : (
