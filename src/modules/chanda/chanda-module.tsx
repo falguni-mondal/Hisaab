@@ -20,6 +20,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import {
+  Archive,
   BookOpen,
   FileSpreadsheet,
   FileText,
@@ -62,6 +63,8 @@ import {
 } from "@/modules/chanda/sortable-entry-row";
 import { RapidCollectSheet } from "@/modules/chanda/rapid-collect-sheet";
 import { AuditLogSheet } from "@/modules/chanda/audit-log-sheet";
+import { MembershipGrid } from "@/modules/chanda/membership-grid";
+import { YearlyArchive } from "@/modules/chanda/yearly-archive";
 import { cn } from "@/lib/utils";
 import type {
   BillingCycle,
@@ -69,6 +72,8 @@ import type {
   ChandaAuditLog,
   ChandaBook,
   ChandaEntry,
+  ChandaMember,
+  ChandaMembershipPayment,
   Paise,
   PaymentMode,
 } from "@/types/hisaab";
@@ -103,7 +108,14 @@ export function ChandaModule() {
     return books.find((b) => b.id === activeBookId) ?? books[0];
   }, [books, activeBookId]);
 
-  const entries = useLiveQuery(async () => {
+  const [selectedYearOverride, setSelectedYearOverride] = useState<
+    Record<string, number>
+  >({});
+  const selectedYear = activeBook
+    ? (selectedYearOverride[activeBook.id] ?? activeBook.year)
+    : new Date().getFullYear();
+
+  const allBookEntries = useLiveQuery(async () => {
     if (!activeBook) return [] as ChandaEntry[];
     const rows = await getLocalDb()
       .chandaEntries.where("bookId")
@@ -112,6 +124,26 @@ export function ChandaModule() {
     return rows
       .filter((e) => e.deletedAt === null)
       .sort((a, b) => a.serialNo - b.serialNo || a.createdAt - b.createdAt);
+  }, [activeBook?.id]);
+
+  const members = useLiveQuery(async () => {
+    if (!activeBook) return [] as ChandaMember[];
+    const rows = await getLocalDb()
+      .chandaMembers.where("bookId")
+      .equals(activeBook.id)
+      .toArray();
+    return rows
+      .filter((m) => m.deletedAt === null)
+      .sort((a, b) => a.serialNo - b.serialNo || a.createdAt - b.createdAt);
+  }, [activeBook?.id]);
+
+  const allPayments = useLiveQuery(async () => {
+    if (!activeBook) return [] as ChandaMembershipPayment[];
+    const rows = await getLocalDb()
+      .chandaMembershipPayments.where("bookId")
+      .equals(activeBook.id)
+      .toArray();
+    return rows.filter((p) => p.deletedAt === null);
   }, [activeBook?.id]);
 
   const auditLogs = useLiveQuery(async () => {
@@ -125,8 +157,28 @@ export function ChandaModule() {
       .sort((a, b) => b.createdAt - a.createdAt);
   }, [activeBook?.id]);
 
+  const expensesByYear = useLiveQuery(async () => {
+    if (!activeBook) return {} as Record<number, Paise>;
+    const prefix = `chanda_exp:${activeBook.id}:`;
+    const metaRows = await getLocalDb()
+      .appMeta.where("key")
+      .startsWith(prefix)
+      .toArray();
+    const map: Record<number, Paise> = {};
+    for (const row of metaRows) {
+      const yr = Number.parseInt(row.key.slice(prefix.length), 10);
+      const val = Number.parseInt(row.value, 10);
+      if (Number.isFinite(yr) && Number.isFinite(val)) {
+        map[yr] = val;
+      }
+    }
+    return map;
+  }, [activeBook?.id]);
+
   // UI State
-  const [subTab, setSubTab] = useState<"entries" | "membership">("entries");
+  const [subTab, setSubTab] = useState<"entries" | "membership" | "archive">(
+    "entries"
+  );
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | "paid" | "partial" | "unpaid"
@@ -164,31 +216,42 @@ export function ChandaModule() {
   const [eCollector, setECollector] = useState("");
   const [eNote, setENote] = useState("");
 
-  const safeEntries = entries ?? [];
+  const safeAllEntries = allBookEntries ?? [];
+  const safeEntries = useMemo(
+    () => safeAllEntries.filter((e) => e.year === selectedYear),
+    [safeAllEntries, selectedYear]
+  );
+
+  const availableYears = useMemo(() => {
+    const set = new Set<number>();
+    if (activeBook) set.add(activeBook.year);
+    for (const e of safeAllEntries) set.add(e.year);
+    for (const p of allPayments ?? []) set.add(p.year);
+    return Array.from(set).sort((a, b) => b - a);
+  }, [activeBook, safeAllEntries, allPayments]);
+
   const summary = useMemo(() => computeBookSummary(safeEntries), [safeEntries]);
   const bookMeta = activeBook
     ? BOOK_TYPE_CONFIG[activeBook.bookType]
     : BOOK_TYPE_CONFIG.chanda;
 
-  // GSAP 100% Goal Celebration (triggers strictly on <100 -> >=100 transition)
+  // GSAP 100% Goal Celebration
   const summaryCardRef = useRef<HTMLDivElement | null>(null);
   const celebrationLayerRef = useRef<HTMLDivElement | null>(null);
-  const prevProgressRef = useRef<{ bookId: string; pct: number } | null>(null);
+  const prevProgressRef = useRef<{ key: string; pct: number } | null>(null);
   const [celebrating, setCelebrating] = useState(false);
 
   useEffect(() => {
     if (!activeBook) return;
+    const key = `${activeBook.id}:${selectedYear}`;
     const prev = prevProgressRef.current;
     const reached100 =
       prev !== null &&
-      prev.bookId === activeBook.id &&
+      prev.key === key &&
       prev.pct < 100 &&
       summary.progressPct >= 100;
 
-    prevProgressRef.current = {
-      bookId: activeBook.id,
-      pct: summary.progressPct,
-    };
+    prevProgressRef.current = { key, pct: summary.progressPct };
 
     if (!reached100) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -216,7 +279,7 @@ export function ChandaModule() {
           {
             opacity: 0,
             scale: 1.25,
-            x: (i: number) => ((i % 2 === 0 ? 1 : -1) * (35 + (i % 5) * 26)),
+            x: (i: number) => (i % 2 === 0 ? 1 : -1) * (35 + (i % 5) * 26),
             y: (i: number) => -(28 + (i % 4) * 22),
             rotation: (i: number) => (i % 2 === 0 ? 140 : -140),
             duration: 1.15,
@@ -229,7 +292,7 @@ export function ChandaModule() {
     }, summaryCardRef);
 
     return () => ctx.revert();
-  }, [activeBook, summary.progressPct]);
+  }, [activeBook, selectedYear, summary.progressPct]);
 
   // Filtering
   const reorderEnabled = search.trim() === "" && statusFilter === "all";
@@ -256,7 +319,6 @@ export function ChandaModule() {
     });
   }, [safeEntries, search, statusFilter]);
 
-  // Audit helper
   const logAudit = useCallback(
     async (action: string, summaryText: string, actor?: string) => {
       if (!activeBook) return;
@@ -272,7 +334,31 @@ export function ChandaModule() {
     [activeBook, collectorName]
   );
 
-  // @dnd-kit Sensors (Pointer + Touch with delay + Keyboard)
+  const handleSaveYearExpense = useCallback(
+    async (year: number, paise: Paise) => {
+      if (!activeBook) return;
+      const db = getLocalDb();
+      const safe = Math.max(0, Math.trunc(paise));
+      await db.appMeta.put({
+        key: `chanda_exp:${activeBook.id}:${year}`,
+        value: String(safe),
+        updatedAt: Date.now(),
+      });
+      if (year === activeBook.year) {
+        await db.chandaBooks.update(activeBook.id, {
+          linkedEventExpenses: safe,
+          ...touchSyncMeta(),
+        });
+      }
+      await logAudit(
+        "edit_entry",
+        `Updated ${year} event expenses to ${formatCurrency(safe, { locale })}`
+      );
+    },
+    [activeBook, locale, logAudit]
+  );
+
+  // @dnd-kit Sensors
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
@@ -417,13 +503,14 @@ export function ChandaModule() {
   // Entry CRUD
   const openAddEntry = () => {
     if (!activeBook) return;
+    const bookForYear = { ...activeBook, year: selectedYear };
     setEditingEntry(null);
     setEName("");
     setEPhone("");
     setETarget(activeBook.defaultFee || 0);
     setEPaid(0);
     setEDate(new Date().toISOString().slice(0, 10));
-    setEReceipt(generateNextReceiptNo(activeBook, safeEntries));
+    setEReceipt(generateNextReceiptNo(bookForYear, safeEntries));
     setEMode("cash");
     setECollector(collectorName);
     setENote("");
@@ -476,7 +563,7 @@ export function ChandaModule() {
       const nextEntry: ChandaEntry = {
         ...createSyncMeta(),
         bookId: activeBook.id,
-        year: activeBook.year,
+        year: selectedYear,
         serialNo: maxSerial + 1,
         name: eName.trim(),
         phone: ePhone.trim() || undefined,
@@ -514,8 +601,9 @@ export function ChandaModule() {
     if (!activeBook || !collectTarget || collectPaise <= 0) return;
     const db = getLocalDb();
     const today = new Date().toISOString().slice(0, 10);
+    const bookForYear = { ...activeBook, year: selectedYear };
     const receiptNo =
-      collectTarget.receiptNo || generateNextReceiptNo(activeBook, safeEntries);
+      collectTarget.receiptNo || generateNextReceiptNo(bookForYear, safeEntries);
     const actor = collectorName.trim() || "Committee";
 
     await db.chandaEntries.update(collectTarget.id, {
@@ -537,7 +625,7 @@ export function ChandaModule() {
   const handleWhatsAppReceipt = (entry: ChandaEntry) => {
     if (!activeBook) return;
     const url = buildChandaWhatsAppUrl({
-      book: activeBook,
+      book: { ...activeBook, year: selectedYear },
       entry,
       lang: receiptLang,
       locale,
@@ -547,12 +635,13 @@ export function ChandaModule() {
 
   const handleExport = async (kind: "excel" | "pdf") => {
     if (!activeBook) return;
+    const bookForYear = { ...activeBook, year: selectedYear };
     setExporting(kind);
     try {
       if (kind === "excel") {
-        await exportChandaExcel(activeBook, safeEntries);
+        await exportChandaExcel(bookForYear, safeEntries);
       } else {
-        await exportChandaPdf(activeBook, safeEntries, locale);
+        await exportChandaPdf(bookForYear, safeEntries, locale);
       }
     } finally {
       setExporting(null);
@@ -569,8 +658,33 @@ export function ChandaModule() {
           </h1>
           {activeBook && (
             <span className="rounded-full bg-accent/12 px-2.5 py-0.5 text-xs font-semibold text-accent">
-              {bookMeta.shortLabel} · {activeBook.year}
+              {bookMeta.shortLabel}
             </span>
+          )}
+          {activeBook && availableYears.length > 1 ? (
+            <select
+              value={selectedYear}
+              onChange={(e) =>
+                setSelectedYearOverride((prev) => ({
+                  ...prev,
+                  [activeBook.id]: Number.parseInt(e.target.value, 10),
+                }))
+              }
+              aria-label="Select year"
+              className="min-h-[32px] rounded-full bg-surface border border-border px-3 font-mono text-xs font-semibold text-ink"
+            >
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          ) : (
+            activeBook && (
+              <span className="font-mono text-xs font-semibold text-ink-muted">
+                {selectedYear}
+              </span>
+            )
           )}
         </div>
 
@@ -635,7 +749,7 @@ export function ChandaModule() {
         </div>
       )}
 
-      {/* Empty State — First Book */}
+      {/* Empty State */}
       {books && books.length === 0 && (
         <div className="rounded-3xl bg-surface border border-border p-8 text-center space-y-4">
           <div className="h-12 w-12 rounded-2xl bg-accent/12 text-accent flex items-center justify-center mx-auto">
@@ -647,8 +761,7 @@ export function ChandaModule() {
             </h2>
             <p className="text-xs text-ink-muted">
               Track Puja Chanda, Society Maintenance, Shopping Lists, or Event
-              Budgets with dual averages, door-to-door rapid receipts, and
-              touch-safe drag reordering.
+              Budgets with dual averages, membership grids, and yearly archives.
             </p>
           </div>
           <button
@@ -664,38 +777,51 @@ export function ChandaModule() {
 
       {activeBook && (
         <>
-          {/* Sub-Navigation (Entries vs Phase 9 Membership & Archive) */}
+          {/* Sub-Navigation: Ledger | Membership Grid | Yearly Archive */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="inline-flex rounded-xl bg-surface border border-border p-1">
               <button
                 type="button"
                 onClick={() => setSubTab("entries")}
                 className={cn(
-                  "min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
+                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
                   subTab === "entries"
                     ? "bg-accent text-white"
                     : "text-ink-muted hover:text-ink"
                 )}
               >
-                {bookMeta.shortLabel} Ledger ({safeEntries.length})
+                {bookMeta.shortLabel} ({safeEntries.length})
               </button>
               <button
                 type="button"
                 onClick={() => setSubTab("membership")}
                 className={cn(
-                  "min-h-[36px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
+                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
                   subTab === "membership"
                     ? "bg-accent text-white"
                     : "text-ink-muted hover:text-ink"
                 )}
               >
                 <Users className="h-3.5 w-3.5" />
-                Membership &amp; Archive
+                Membership ({members?.length ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab("archive")}
+                className={cn(
+                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
+                  subTab === "archive"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink"
+                )}
+              >
+                <Archive className="h-3.5 w-3.5" />
+                Archive ({availableYears.length})
               </button>
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* WhatsApp Receipt Language Toggle */}
+              {/* WhatsApp Language Toggle */}
               <div className="inline-flex items-center rounded-xl bg-surface border border-border p-0.5 text-[11px] font-semibold">
                 {(["en", "hi", "bn"] as const).map((lang) => (
                   <button
@@ -749,17 +875,34 @@ export function ChandaModule() {
           </div>
 
           {subTab === "membership" ? (
-            <div className="rounded-2xl bg-surface border border-border p-8 text-center space-y-2">
-              <Users className="h-7 w-7 text-accent mx-auto" />
-              <h2 className="font-display text-base font-bold text-ink">
-                Integrated Membership Grid &amp; Yearly Archive
-              </h2>
-              <p className="text-xs text-ink-muted max-w-md mx-auto">
-                Ready for Phase 9 — Member Directory, Member × Month billing
-                grid, YoY growth archive, and 1-tap Next Year rollover will
-                mount directly in this tab.
-              </p>
-            </div>
+            <MembershipGrid
+              book={activeBook}
+              year={selectedYear}
+              members={members ?? []}
+              payments={allPayments ?? []}
+              ledgerEntries={safeEntries}
+              collectorName={collectorName}
+              receiptLang={receiptLang}
+              locale={locale}
+              onLogAudit={logAudit}
+            />
+          ) : subTab === "archive" ? (
+            <YearlyArchive
+              book={activeBook}
+              allEntries={safeAllEntries}
+              members={members ?? []}
+              allPayments={allPayments ?? []}
+              expensesByYear={expensesByYear ?? {}}
+              onSaveYearExpense={handleSaveYearExpense}
+              onYearRolledOver={(newYear) => {
+                setSelectedYearOverride((prev) => ({
+                  ...prev,
+                  [activeBook.id]: newYear,
+                }));
+                setSubTab("entries");
+              }}
+              onLogAudit={logAudit}
+            />
           ) : (
             <>
               {/* Pinned Dual-Average Summary Bar */}
@@ -767,7 +910,6 @@ export function ChandaModule() {
                 ref={summaryCardRef}
                 className="relative overflow-hidden rounded-2xl bg-surface border border-border p-4 shadow-xs space-y-3"
               >
-                {/* GSAP 100% Celebration Burst Layer */}
                 {celebrating && (
                   <div
                     ref={celebrationLayerRef}
@@ -933,12 +1075,12 @@ export function ChandaModule() {
                 </p>
               )}
 
-              {/* Entries List — Single Mounted DndContext (Desktop Table OR Mobile Cards) */}
+              {/* Entries List */}
               {visibleEntries.length === 0 ? (
                 <div className="rounded-2xl bg-surface border border-dashed border-border p-10 text-center space-y-2">
                   <p className="text-sm font-medium text-ink">
                     {safeEntries.length === 0
-                      ? `No entries in "${activeBook.title}" yet`
+                      ? `No entries in "${activeBook.title}" (${selectedYear}) yet`
                       : "No entries match your current filter"}
                   </p>
                   <p className="text-xs text-ink-muted">
@@ -1141,7 +1283,9 @@ export function ChandaModule() {
         open={entrySheetOpen}
         onClose={() => setEntrySheetOpen(false)}
         title={editingEntry ? `Edit ${bookMeta.entryLabel}` : `Add ${bookMeta.entryLabel}`}
-        description={activeBook ? `${activeBook.title} (${activeBook.year})` : undefined}
+        description={
+          activeBook ? `${activeBook.title} (${selectedYear})` : undefined
+        }
       >
         <form onSubmit={(e) => void handleSaveEntry(e)} className="space-y-3.5">
           <label className="block space-y-1">
@@ -1319,7 +1463,7 @@ export function ChandaModule() {
         <RapidCollectSheet
           open={rapidOpen}
           onClose={() => setRapidOpen(false)}
-          book={activeBook}
+          book={{ ...activeBook, year: selectedYear }}
           entries={safeEntries}
           collectorName={collectorName}
           onCollectorNameChange={setCollectorName}
