@@ -1,0 +1,317 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Download, Lock, ShieldCheck, Upload } from "lucide-react";
+import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { useWorkspaceStore, type ThemeMode } from "@/stores/workspace-store";
+import {
+  clearLocalPin,
+  exportEncryptedVault,
+  importEncryptedVault,
+  setLocalPin,
+  verifyLocalPin,
+} from "@/lib/vault-crypto";
+import { exportFile } from "@/lib/export-file";
+import { formatCurrency } from "@/lib/money";
+import { cn } from "@/lib/utils";
+
+interface SettingsSheetProps {
+  open: boolean;
+  onClose: () => void;
+  pinEnabled: boolean;
+  onPinChanged: () => Promise<void>;
+}
+
+export function SettingsSheet({
+  open,
+  onClose,
+  pinEnabled,
+  onPinChanged,
+}: SettingsSheetProps) {
+  const locale = useWorkspaceStore((s) => s.locale);
+  const setLocale = useWorkspaceStore((s) => s.setLocale);
+  const theme = useWorkspaceStore((s) => s.theme);
+  const setTheme = useWorkspaceStore((s) => s.setTheme);
+
+  // PIN states
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+
+  // Vault states
+  const [passphrase, setPassphrase] = useState("");
+  const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
+  const [vaultMsg, setVaultMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSavePin = async () => {
+    setPinMsg(null);
+    try {
+      if (pinEnabled) {
+        const valid = await verifyLocalPin(currentPin);
+        if (!valid) {
+          setPinMsg("Current PIN is incorrect.");
+          return;
+        }
+      }
+      await setLocalPin(newPin);
+      sessionStorage.setItem("hisaab-pin-unlocked", "1");
+      setCurrentPin("");
+      setNewPin("");
+      await onPinChanged();
+      setPinMsg("Local PIN lock saved.");
+    } catch (err) {
+      setPinMsg(err instanceof Error ? err.message : "Failed to save PIN.");
+    }
+  };
+
+  const handleRemovePin = async () => {
+    setPinMsg(null);
+    const valid = await verifyLocalPin(currentPin);
+    if (!valid) {
+      setPinMsg("Enter your current PIN to disable lock.");
+      return;
+    }
+    await clearLocalPin();
+    setCurrentPin("");
+    await onPinChanged();
+    setPinMsg("PIN lock removed.");
+  };
+
+  const handleExportVault = async () => {
+    setVaultMsg(null);
+    setBusy(true);
+    try {
+      const blob = await exportEncryptedVault(passphrase);
+      const stamp = new Date().toISOString().slice(0, 10);
+      await exportFile({
+        blob,
+        filename: `hisaab-vault-${stamp}.hisaab.json`,
+        mimeType: "application/json",
+        title: "Hisaab Encrypted Vault Backup",
+      });
+      setVaultMsg("Encrypted backup exported cleanly.");
+    } catch (err) {
+      setVaultMsg(err instanceof Error ? err.message : "Export failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setVaultMsg(null);
+    setBusy(true);
+    try {
+      const text = await file.text();
+      const { importedRecords } = await importEncryptedVault(
+        text,
+        passphrase,
+        restoreMode
+      );
+      setVaultMsg(`Restored ${importedRecords} records (${restoreMode} mode).`);
+    } catch (err) {
+      setVaultMsg(err instanceof Error ? err.message : "Restore failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const themes: ThemeMode[] = ["light", "dark", "system"];
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Preferences & Local Vault"
+      description="Numbering format, local PIN security, and AES-256 encrypted backups."
+    >
+      <div className="space-y-6">
+        {/* 1. Numbering System */}
+        <section className="space-y-2">
+          <h3 className="font-display text-sm font-semibold text-ink">
+            Numbering System
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { id: "en-IN", label: "Indian", sample: formatCurrency(12500000, { locale: "en-IN" }) },
+                { id: "en-US", label: "International", sample: formatCurrency(12500000, { locale: "en-US" }) },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setLocale(opt.id)}
+                className={cn(
+                  "min-h-[54px] rounded-2xl border p-3 text-left transition-colors cursor-pointer",
+                  locale === opt.id
+                    ? "border-accent bg-accent/10 text-ink"
+                    : "border-border bg-canvas text-ink-muted"
+                )}
+              >
+                <div className="text-xs font-semibold">{opt.label}</div>
+                <div className="font-mono text-xs tabular-money mt-0.5">
+                  {opt.sample}
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* 2. Appearance */}
+        <section className="space-y-2">
+          <h3 className="font-display text-sm font-semibold text-ink">
+            Appearance
+          </h3>
+          <div className="grid grid-cols-3 gap-2">
+            {themes.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setTheme(mode)}
+                className={cn(
+                  "min-h-[44px] rounded-xl border text-xs font-semibold capitalize transition-colors cursor-pointer",
+                  theme === mode
+                    ? "border-accent bg-accent text-accent-fg"
+                    : "border-border bg-canvas text-ink-muted"
+                )}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* 3. Local PIN Lock */}
+        <section className="space-y-2.5 pt-2 border-t border-border">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-sm font-semibold text-ink flex items-center gap-1.5">
+              <Lock className="h-4 w-4 text-accent" />
+              Local PIN Lock
+            </h3>
+            <span className="text-[11px] font-medium text-ink-muted">
+              {pinEnabled ? "Active" : "Off"}
+            </span>
+          </div>
+
+          {pinEnabled && (
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
+              placeholder="Current PIN (4–6 digits)"
+              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm font-mono text-ink"
+            />
+          )}
+
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            value={newPin}
+            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
+            placeholder={pinEnabled ? "New PIN (4–6 digits)" : "Set 4–6 digit PIN"}
+            className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm font-mono text-ink"
+          />
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSavePin()}
+              className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
+            >
+              {pinEnabled ? "Update PIN" : "Enable PIN Lock"}
+            </button>
+            {pinEnabled && (
+              <button
+                type="button"
+                onClick={() => void handleRemovePin()}
+                className="min-h-[44px] px-3.5 rounded-xl border border-expense/40 text-expense text-xs font-semibold cursor-pointer"
+              >
+                Disable
+              </button>
+            )}
+          </div>
+          {pinMsg && <p className="text-xs text-ink-muted">{pinMsg}</p>}
+        </section>
+
+        {/* 4. Encrypted JSON Vault Backup */}
+        <section className="space-y-2.5 pt-2 border-t border-border">
+          <h3 className="font-display text-sm font-semibold text-ink flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-accent" />
+            Encrypted JSON Vault (AES-256)
+          </h3>
+
+          <input
+            type="password"
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            placeholder="Vault passphrase (min 6 chars)"
+            className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+          />
+
+          <div className="flex items-center gap-3 text-xs text-ink-muted">
+            <span>Restore mode:</span>
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="radio"
+                name="restore-mode"
+                checked={restoreMode === "merge"}
+                onChange={() => setRestoreMode("merge")}
+              />
+              Merge
+            </label>
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="radio"
+                name="restore-mode"
+                checked={restoreMode === "replace"}
+                onChange={() => setRestoreMode("replace")}
+              />
+              Full Replace
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy || passphrase.trim().length < 6}
+              onClick={() => void handleExportVault()}
+              className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              Export Vault
+            </button>
+
+            <button
+              type="button"
+              disabled={busy || passphrase.trim().length < 6}
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            >
+              <Upload className="h-4 w-4" />
+              Restore Vault
+            </button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={(e) => void handleImportFile(e)}
+            className="hidden"
+          />
+
+          {vaultMsg && <p className="text-xs text-ink-muted">{vaultMsg}</p>}
+        </section>
+      </div>
+    </BottomSheet>
+  );
+}

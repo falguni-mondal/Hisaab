@@ -1,0 +1,175 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+import {
+  Calculator,
+  FileText,
+  HandCoins,
+  Plane,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import { gsap } from "gsap";
+import { Flip } from "gsap/Flip";
+import { cn } from "@/lib/utils";
+import type { ModuleId } from "@/types/hisaab";
+
+gsap.registerPlugin(Flip);
+
+export interface NavItem {
+  id: ModuleId;
+  label: string;
+  shortLabel: string;
+  icon: LucideIcon;
+}
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  { id: "wallet", label: "Wallet", shortLabel: "Wallet", icon: Wallet },
+  { id: "invoice", label: "Invoice", shortLabel: "Invoice", icon: FileText },
+  { id: "debt", label: "Udhaar", shortLabel: "Udhaar", icon: HandCoins },
+  { id: "calculator", label: "Calc", shortLabel: "Calc", icon: Calculator },
+  { id: "chanda", label: "Chanda", shortLabel: "Chanda", icon: Users },
+  { id: "trip", label: "Trip", shortLabel: "Trip", icon: Plane },
+];
+
+interface LiquidPillNavProps {
+  activeTab: ModuleId;
+  onSelectTab: (tab: ModuleId) => void;
+}
+
+export function LiquidPillNav({ activeTab, onSelectTab }: LiquidPillNavProps) {
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const flipStateRef = useRef<Flip.FlipState | null>(null);
+
+  const handleSelect = (nextTab: ModuleId) => {
+    if (nextTab === activeTab) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (!prefersReducedMotion) {
+      const isDesktop = window.matchMedia("(min-width: 768px)").matches;
+      const container = isDesktop ? desktopNavRef.current : mobileNavRef.current;
+      const pill = container?.querySelector<HTMLElement>("[data-liquid-pill]");
+      if (pill) {
+        flipStateRef.current = Flip.getState(pill);
+      }
+    }
+
+    onSelectTab(nextTab);
+  };
+
+  useLayoutEffect(() => {
+    if (!flipStateRef.current) return;
+    const state = flipStateRef.current;
+    flipStateRef.current = null;
+
+    const isDesktop = window.matchMedia("(min-width: 768px)").matches;
+    const container = isDesktop ? desktopNavRef.current : mobileNavRef.current;
+    const pill = container?.querySelector<HTMLElement>("[data-liquid-pill]");
+    if (!pill) return;
+
+    Flip.from(state, {
+      targets: pill,
+      duration: 0.42,
+      ease: "back.out(1.2)",
+      absolute: true,
+    });
+  }, [activeTab]);
+
+  return (
+    <>
+      {/* Desktop Left Rail (>= md) */}
+      <aside
+        ref={desktopNavRef}
+        aria-label="Primary Navigation"
+        className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-60 bg-surface border-r border-border px-3 py-5 z-30 safe-top safe-bottom"
+      >
+        <div className="px-3 mb-6">
+          <span className="font-display text-2xl font-bold tracking-tight text-ink">
+            Hisaab
+          </span>
+          <p className="text-xs text-ink-muted mt-0.5">Smart Finance Suite</p>
+        </div>
+
+        <nav className="flex flex-col gap-1.5 flex-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = item.id === activeTab;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelect(item.id)}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "relative flex items-center gap-3 min-h-[44px] px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-colors cursor-pointer select-none",
+                  isActive
+                    ? "text-accent-fg"
+                    : "text-ink-muted hover:text-ink hover:bg-canvas/80"
+                )}
+              >
+                {isActive && (
+                  <span
+                    data-liquid-pill=""
+                    data-flip-id="hisaab-desktop-pill"
+                    className="absolute inset-0 rounded-2xl bg-accent shadow-sm"
+                  />
+                )}
+                <Icon className="relative z-10 h-5 w-5 shrink-0" />
+                <span className="relative z-10 font-display tracking-tight">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="px-3 pt-4 border-t border-border text-[11px] text-ink-muted">
+          Offline-First · Local Vault
+        </div>
+      </aside>
+
+      {/* Mobile Floating Liquid Pill Dock (< md) */}
+      <nav
+        ref={mobileNavRef}
+        aria-label="Primary Navigation"
+        className="md:hidden fixed inset-x-0 bottom-0 z-30 px-3 pb-3 safe-bottom pointer-events-none"
+      >
+        <div className="pointer-events-auto mx-auto max-w-md rounded-full bg-surface/95 backdrop-blur-md border border-border shadow-lg px-1.5 py-1.5 flex items-center justify-between gap-0.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = item.id === activeTab;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelect(item.id)}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "relative flex flex-col items-center justify-center min-w-[48px] min-h-[46px] flex-1 rounded-full px-1 py-1 transition-colors select-none",
+                  isActive ? "text-accent-fg" : "text-ink-muted"
+                )}
+              >
+                {isActive && (
+                  <span
+                    data-liquid-pill=""
+                    data-flip-id="hisaab-mobile-pill"
+                    className="absolute inset-0 rounded-full bg-accent shadow-sm"
+                  />
+                )}
+                <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                <span className="relative z-10 text-[10px] font-medium leading-tight mt-0.5 font-display">
+                  {item.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </>
+  );
+}
