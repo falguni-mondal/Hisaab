@@ -1,8 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Download, Eye, EyeOff, Lock, ShieldCheck, Upload } from "lucide-react";
+import {
+  ChevronRight,
+  Cloud,
+  CloudOff,
+  Download,
+  Eye,
+  EyeOff,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
+import type { AuthUser } from "@/components/shell/auth-sheet";
+import type { SyncState } from "@/lib/sync-engine";
 import { useWorkspaceStore, type ThemeMode } from "@/stores/workspace-store";
 import {
   clearLocalPin,
@@ -20,6 +33,10 @@ interface SettingsSheetProps {
   onClose: () => void;
   pinEnabled: boolean;
   onPinChanged: () => Promise<void>;
+  onLockNow?: () => void;
+  user?: AuthUser | null;
+  syncState?: SyncState;
+  onOpenAuth?: () => void;
 }
 
 export function SettingsSheet({
@@ -27,6 +44,10 @@ export function SettingsSheet({
   onClose,
   pinEnabled,
   onPinChanged,
+  onLockNow,
+  user = null,
+  syncState = "idle",
+  onOpenAuth,
 }: SettingsSheetProps) {
   const locale = useWorkspaceStore((s) => s.locale);
   const setLocale = useWorkspaceStore((s) => s.setLocale);
@@ -134,6 +155,73 @@ export function SettingsSheet({
       description="Numbering format, local PIN security, and AES-256 encrypted backups."
     >
       <div className="space-y-6">
+        {/* Quick Account, Cloud Sync & Lock Controls */}
+        {(onOpenAuth || (pinEnabled && onLockNow)) && (
+          <section className="space-y-2">
+            {onOpenAuth && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAuth();
+                }}
+                className="w-full min-h-[54px] rounded-2xl bg-canvas border border-border px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:border-accent/50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={cn(
+                      "h-9 w-9 rounded-xl flex items-center justify-center shrink-0",
+                      user
+                        ? "bg-accent/15 text-accent"
+                        : "bg-surface border border-border text-ink-muted"
+                    )}
+                  >
+                    {syncState === "syncing" ? (
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                    ) : !user || syncState === "offline" ? (
+                      <CloudOff className="h-4 w-4" />
+                    ) : (
+                      <Cloud className="h-4 w-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-ink truncate">
+                      {user ? user.name || user.email : "Sign In for Cloud Sync"}
+                    </div>
+                    <div className="text-[11px] text-ink-muted truncate">
+                      {!user
+                        ? "Local-only · Optional Neon cloud backup"
+                        : syncState === "syncing"
+                          ? "Syncing with cloud..."
+                          : syncState === "offline"
+                            ? "Offline · Changes saved locally"
+                            : `${user.email} · Synced`}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-ink-muted shrink-0" />
+              </button>
+            )}
+
+            {pinEnabled && onLockNow && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLockNow();
+                }}
+                className="w-full min-h-[46px] rounded-2xl bg-canvas border border-border px-3.5 flex items-center justify-between text-left hover:border-accent/50 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 text-xs font-bold text-ink">
+                  <Lock className="h-4 w-4 text-accent" />
+                  Lock Hisaab Now
+                </span>
+                <ChevronRight className="h-4 w-4 text-ink-muted" />
+              </button>
+            )}
+          </section>
+        )}
+
         {/* 1. Numbering System */}
         <section className="space-y-2">
           <h3 className="font-display text-sm font-semibold text-ink">

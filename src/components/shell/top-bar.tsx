@@ -12,12 +12,13 @@ import {
   Settings2,
   Sun,
 } from "lucide-react";
-import { useWorkspaceStore } from "@/stores/workspace-store";
 import { NAV_ITEMS } from "@/components/shell/liquid-pill-nav";
 import type { AuthUser } from "@/components/shell/auth-sheet";
+import { HisaabLogo } from "@/components/ui/hisaab-logo";
 import type { SyncState } from "@/lib/sync-engine";
 import { triggerHaptic } from "@/lib/capacitor-bridge";
 import { cn } from "@/lib/utils";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
 interface TopBarProps {
   pinEnabled: boolean;
@@ -27,6 +28,15 @@ interface TopBarProps {
   user: AuthUser | null;
   syncState: SyncState;
   onOpenAuth: () => void;
+}
+
+function getUserInitials(user: AuthUser): string {
+  const source = (user.name || user.email || "U").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
 }
 
 export function TopBar({
@@ -59,19 +69,125 @@ export function TopBar({
     onOpenQrTransfer();
   };
 
+  const handleOpenAuthClick = () => {
+    void triggerHaptic("light");
+    onOpenAuth();
+  };
+
+  const handleOpenSettingsClick = () => {
+    void triggerHaptic("light");
+    onOpenSettings();
+  };
+
+  const syncStatusLabel = !user
+    ? "Local-only · Tap to sign in for cloud sync"
+    : syncState === "syncing"
+      ? "Syncing with cloud..."
+      : syncState === "offline"
+        ? "Offline · Changes saved locally"
+        : syncState === "error"
+          ? "Sync paused · Tap to retry"
+          : "Cloud Synced";
+
   return (
     <header className="sticky top-0 z-20 bg-canvas/90 backdrop-blur-md border-b border-border/80 safe-top">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="md:hidden font-display text-xl font-bold tracking-tight text-ink">
-            Hisaab
-          </span>
+      <div className="max-w-6xl mx-auto px-3.5 md:px-6 h-14 flex items-center justify-between gap-2">
+        {/* LEFT: Mobile = Brand Icon + Wordmark + Minimal Line Cloud | Desktop = Active Workspace */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="md:hidden flex items-center gap-1.5 min-w-0">
+            <HisaabLogo size={26} showWordmark className="gap-2" />
+            <button
+              type="button"
+              onClick={handleOpenAuthClick}
+              aria-label={syncStatusLabel}
+              title={syncStatusLabel}
+              className="relative min-h-[36px] min-w-[30px] flex items-center justify-center rounded-lg text-ink-muted hover:text-ink transition-colors cursor-pointer"
+            >
+              {syncState === "syncing" ? (
+                <RefreshCw
+                  className="h-4 w-4 text-accent animate-spin"
+                  strokeWidth={1.75}
+                />
+              ) : !user ? (
+                <CloudOff
+                  className="h-4 w-4 text-ink-muted/70"
+                  strokeWidth={1.75}
+                />
+              ) : syncState === "offline" || syncState === "error" ? (
+                <CloudOff
+                  className="h-4 w-4 text-pending"
+                  strokeWidth={1.75}
+                />
+              ) : (
+                <>
+                  <Cloud className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 right-1 h-1.5 w-1.5 rounded-full bg-income ring-2 ring-canvas"
+                  />
+                </>
+              )}
+            </button>
+          </div>
+
           <span className="hidden md:inline font-display text-sm font-medium text-ink-muted truncate">
             {NAV_ITEMS.find((i) => i.id === activeTab)?.label} Workspace
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        {/* RIGHT (MOBILE): Clean 3-Action Grouped Pill (QR, Privacy Eye, Preferences / Avatar) */}
+        <div className="flex md:hidden items-center rounded-2xl border border-border/80 bg-surface/90 p-0.5 gap-0.5 shadow-2xs">
+          <button
+            type="button"
+            onClick={handleOpenQr}
+            aria-label="Open Smart Offline QR Sync"
+            title="Smart Offline QR Sync"
+            className="h-10 w-10 flex items-center justify-center rounded-xl text-ink hover:bg-canvas transition-colors cursor-pointer"
+          >
+            <QrCode className="h-[18px] w-[18px] text-accent" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTogglePrivacy}
+            aria-pressed={privacyBlur}
+            aria-label={
+              privacyBlur ? "Show rupee amounts" : "Blur rupee amounts"
+            }
+            title={privacyBlur ? "Privacy Blur: ON" : "Privacy Blur: OFF"}
+            className={cn(
+              "h-10 w-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer",
+              privacyBlur
+                ? "bg-accent text-accent-fg shadow-xs"
+                : "text-ink hover:bg-canvas"
+            )}
+          >
+            {privacyBlur ? (
+              <EyeOff className="h-[18px] w-[18px]" />
+            ) : (
+              <Eye className="h-[18px] w-[18px]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenSettingsClick}
+            aria-label="Open preferences, profile and vault"
+            title="Preferences & Profile"
+            className="h-10 w-10 flex items-center justify-center rounded-xl text-ink hover:bg-canvas transition-colors cursor-pointer"
+          >
+            {user ? (
+              <span className="h-7 w-7 rounded-full bg-accent/15 border border-accent/40 text-accent font-display text-[11px] font-bold flex items-center justify-center">
+                {getUserInitials(user)}
+              </span>
+            ) : (
+              <Settings2 className="h-[18px] w-[18px]" />
+            )}
+          </button>
+        </div>
+
+        {/* RIGHT (DESKTOP): Full Spacious 6-Action Bar */}
+        <div className="hidden md:flex items-center gap-1.5">
           {/* Smart Offline QR Delta Sync */}
           <button
             type="button"
@@ -91,7 +207,7 @@ export function TopBar({
             aria-label={user ? "Cloud sync status" : "Sign in for cloud sync"}
             title={user ? `Signed in as ${user.email}` : "Optional Cloud Sync"}
             className={cn(
-              "min-h-[44px] px-2.5 sm:px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
+              "min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
               user
                 ? "border-accent/40 bg-accent/10 text-accent"
                 : "border-border bg-surface text-ink-muted hover:text-ink hover:border-accent/50"
@@ -104,7 +220,7 @@ export function TopBar({
             ) : (
               <Cloud className="h-4 w-4" />
             )}
-            <span className="hidden sm:inline">
+            <span>
               {user
                 ? syncState === "syncing"
                   ? "Syncing"
@@ -149,7 +265,7 @@ export function TopBar({
             </button>
           )}
 
-          {/* Theme Toggle (animated Sun ↔ Moon via Tailwind v4 @custom-variant dark) */}
+          {/* Theme Toggle */}
           <button
             type="button"
             onClick={toggleTheme}

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { gsap } from "gsap";
 import { Flip } from "gsap/Flip";
+import { HisaabLogo } from "@/components/ui/hisaab-logo";
 import { cn } from "@/lib/utils";
 import type { ModuleId } from "@/types/hisaab";
 
@@ -86,13 +87,11 @@ export function LiquidPillNav({ activeTab, onSelectTab }: LiquidPillNavProps) {
       <aside
         ref={desktopNavRef}
         aria-label="Primary Navigation"
-        className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-60 bg-surface border-r border-border px-3 py-5 z-30 safe-top safe-bottom"
+        className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-60 bg-surface border-r border-border px-3 pb-5 z-30 safe-top safe-bottom"
       >
-        <div className="px-3 mb-6">
-          <span className="font-display text-2xl font-bold tracking-tight text-ink">
-            Hisaab
-          </span>
-          <p className="text-xs text-ink-muted mt-0.5">Smart Finance Suite</p>
+        <div className="px-3 pt-6 mb-6">
+          <HisaabLogo size={30} showWordmark />
+          <p className="text-xs text-ink-muted mt-1.5">Smart Finance Suite</p>
         </div>
 
         <nav className="flex flex-col gap-1.5 flex-1">

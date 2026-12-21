@@ -155,6 +155,10 @@ export function WorkspaceShell() {
         onClose={() => setSettingsOpen(false)}
         pinEnabled={pinEnabled}
         onPinChanged={refreshPinState}
+        onLockNow={lockNow}
+        user={user}
+        syncState={syncState}
+        onOpenAuth={() => setAuthOpen(true)}
       />
 
       <QrTransferSheet open={qrOpen} onClose={() => setQrOpen(false)} />
