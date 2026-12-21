@@ -13,6 +13,7 @@ export const SYNC_TABLES = [
   "clients",
   "products",
   "invoices",
+  "invoiceTemplates",
   "debtContacts",
   "debtEntries",
   "debtPayments",

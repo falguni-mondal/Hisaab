@@ -67,7 +67,7 @@ interface SelectableRowItem {
 }
 
 const MODULE_OPTIONS: { id: ModuleId; label: string }[] = [
-  { id: "chanda", label: "Chanda & Books" },
+  { id: "chanda", label: "Books" },
   { id: "trip", label: "Trip Splitter" },
   { id: "debt", label: "Debt / Udhaar" },
   { id: "invoice", label: "Invoice" },

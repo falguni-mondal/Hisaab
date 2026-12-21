@@ -241,6 +241,324 @@ export function generateNextReceiptNo(
 
 export type ReceiptLang = "en" | "hi" | "bn";
 
+export interface BooksUiCopy {
+  pageTitle: string;
+  rapidCollect: string;
+  audit: string;
+  newBook: string;
+  createFirstBook: string;
+  emptyTitle: string;
+  emptyDesc: string;
+  membership: string;
+  archive: string;
+  settings: string;
+  all: string;
+  paid: string;
+  partial: string;
+  unpaid: string;
+  addEntry: string;
+  totalPrefix: string;
+  realizedAvg: string;
+  expectedAvg: string;
+  paidCountSuffix: string;
+  listedCountSuffix: string;
+  ofWord: string;
+  extraWord: string;
+  columns: string;
+  autoSerial: string;
+  autoDate: string;
+  renumber: string;
+  filteredHint: string;
+  searchPrefix: string;
+  searchSuffix: string;
+  noEntriesPrefix: string;
+  noEntriesSuffix: string;
+  noFilterMatch: string;
+  startRecordingHint: string;
+  statusCol: string;
+  modeRefCol: string;
+  dateCol: string;
+  actionsCol: string;
+  langHint: string;
+}
+
+export const BOOKS_UI_COPY: Record<ReceiptLang, BooksUiCopy> = {
+  en: {
+    pageTitle: "Books",
+    rapidCollect: "Rapid Collect",
+    audit: "Audit",
+    newBook: "New Book",
+    createFirstBook: "Create First Book",
+    emptyTitle: "Create your first collection or budget book",
+    emptyDesc:
+      "Track Puja Chanda, Society Maintenance, Shopping Lists, or Event Budgets with dual averages, membership grids, and yearly archives.",
+    membership: "Membership",
+    archive: "Archive",
+    settings: "Settings",
+    all: "All",
+    paid: "Paid",
+    partial: "Partial",
+    unpaid: "Unpaid",
+    addEntry: "Add Entry",
+    totalPrefix: "Total",
+    realizedAvg: "Realized Avg",
+    expectedAvg: "Expected Avg",
+    paidCountSuffix: "paid",
+    listedCountSuffix: "listed",
+    ofWord: "of",
+    extraWord: "extra",
+    columns: "Columns:",
+    autoSerial: "Auto-Serial",
+    autoDate: "Auto-Date",
+    renumber: "Renumber",
+    filteredHint: "Filtered view — clear filter to drag-reorder.",
+    searchPrefix: "Search",
+    searchSuffix: "receipt #, collector...",
+    noEntriesPrefix: "No entries in",
+    noEntriesSuffix: "yet",
+    noFilterMatch: "No entries match your current filter",
+    startRecordingHint:
+      "Use Add Entry or Door-to-Door Rapid Collect to start recording.",
+    statusCol: "Status",
+    modeRefCol: "Mode / Ref",
+    dateCol: "Date",
+    actionsCol: "Actions",
+    langHint: "Switch Books UI & WhatsApp receipt language",
+  },
+  hi: {
+    pageTitle: "हिसाब बही",
+    rapidCollect: "त्वरित संग्रह",
+    audit: "ऑडिट",
+    newBook: "नई बही",
+    createFirstBook: "पहली बही बनाएँ",
+    emptyTitle: "अपनी पहली संग्रह या बजट बही बनाएँ",
+    emptyDesc:
+      "पूजा चंदा, सोसायटी मेंटेनेंस, शॉपिंग लिस्ट या इवेंट बजट को औसत, सदस्यता ग्रिड और वार्षिक संग्रह के साथ ट्रैक करें।",
+    membership: "सदस्यता",
+    archive: "संग्रह",
+    settings: "सेटिंग्स",
+    all: "सभी",
+    paid: "भुगतान",
+    partial: "आंशिक",
+    unpaid: "बकाया",
+    addEntry: "नई प्रविष्टि",
+    totalPrefix: "कुल",
+    realizedAvg: "वास्तविक औसत",
+    expectedAvg: "अपेक्षित औसत",
+    paidCountSuffix: "भुगतान",
+    listedCountSuffix: "दर्ज",
+    ofWord: "में से",
+    extraWord: "अतिरिक्त",
+    columns: "कॉलम:",
+    autoSerial: "ऑटो-क्रमांक",
+    autoDate: "ऑटो-तारीख",
+    renumber: "पुनः क्रमांक",
+    filteredHint: "फ़िल्टर सक्रिय — क्रम बदलने के लिए फ़िल्टर हटाएँ।",
+    searchPrefix: "खोजें:",
+    searchSuffix: "रसीद #, संग्रहकर्ता...",
+    noEntriesPrefix: "अभी कोई प्रविष्टि नहीं —",
+    noEntriesSuffix: "",
+    noFilterMatch: "आपके फ़िल्टर से कोई प्रविष्टि मेल नहीं खाती",
+    startRecordingHint:
+      "रिकॉर्ड शुरू करने के लिए नई प्रविष्टि या त्वरित संग्रह उपयोग करें।",
+    statusCol: "स्थिति",
+    modeRefCol: "माध्यम / रसीद",
+    dateCol: "तारीख",
+    actionsCol: "कार्य",
+    langHint: "बही UI और WhatsApp रसीद की भाषा बदलें",
+  },
+  bn: {
+    pageTitle: "হিসাব খাতা",
+    rapidCollect: "দ্রুত সংগ্রহ",
+    audit: "অডিট",
+    newBook: "নতুন খাতা",
+    createFirstBook: "প্রথম খাতা তৈরি করুন",
+    emptyTitle: "আপনার প্রথম কালেকশন বা বাজেট খাতা তৈরি করুন",
+    emptyDesc:
+      "পূজার চাঁদা, সোসাইটি মেইনটেন্যান্স, বাজারের ফর্দ বা ইভেন্ট বাজেট — গড়, সদস্যপদ গ্রিড ও বার্ষিক আর্কাইভ সহ ট্র্যাক করুন।",
+    membership: "সদস্যপদ",
+    archive: "আর্কাইভ",
+    settings: "সেটিংস",
+    all: "সব",
+    paid: "পরিশোধিত",
+    partial: "আংশিক",
+    unpaid: "বাকি",
+    addEntry: "নতুন এন্ট্রি",
+    totalPrefix: "মোট",
+    realizedAvg: "বাস্তব গড়",
+    expectedAvg: "প্রত্যাশিত গড়",
+    paidCountSuffix: "পরিশোধিত",
+    listedCountSuffix: "তালিকাভুক্ত",
+    ofWord: "এর মধ্যে",
+    extraWord: "অতিরিক্ত",
+    columns: "কলাম:",
+    autoSerial: "অটো-ক্রমিক",
+    autoDate: "অটো-তারিখ",
+    renumber: "পুনঃক্রমিক",
+    filteredHint: "ফিল্টার চালু — ক্রম বদলাতে ফিল্টার সরান।",
+    searchPrefix: "খুঁজুন:",
+    searchSuffix: "রসিদ #, সংগ্রহকারী...",
+    noEntriesPrefix: "এখনও কোনো এন্ট্রি নেই —",
+    noEntriesSuffix: "",
+    noFilterMatch: "আপনার ফিল্টারের সাথে কোনো এন্ট্রি মেলেনি",
+    startRecordingHint:
+      "হিসাব শুরু করতে নতুন এন্ট্রি বা দ্রুত সংগ্রহ ব্যবহার করুন।",
+    statusCol: "অবস্থা",
+    modeRefCol: "মাধ্যম / রসিদ",
+    dateCol: "তারিখ",
+    actionsCol: "কাজ",
+    langHint: "খাতার ভাষা ও WhatsApp রসিদের ভাষা বদলান",
+  },
+};
+
+const LOCALIZED_BOOK_META: Record<
+  ReceiptLang,
+  Record<
+    BookType,
+    Pick<
+      BookTypeMeta,
+      "label" | "shortLabel" | "entryLabel" | "targetLabel" | "paidLabel" | "dueLabel"
+    >
+  >
+> = {
+  en: {
+    chanda: {
+      label: "Chanda Collection",
+      shortLabel: "Chanda",
+      entryLabel: "Donor / Member",
+      targetLabel: "Pledge",
+      paidLabel: "Paid",
+      dueLabel: "Due",
+    },
+    shopping: {
+      label: "Shopping List",
+      shortLabel: "Shopping",
+      entryLabel: "Item / Vendor",
+      targetLabel: "Est. Budget",
+      paidLabel: "Spent",
+      dueLabel: "Remaining",
+    },
+    event_budget: {
+      label: "Event Budget",
+      shortLabel: "Event",
+      entryLabel: "Expense Head",
+      targetLabel: "Allocated",
+      paidLabel: "Paid",
+      dueLabel: "Pending",
+    },
+    society_maintenance: {
+      label: "Society Maintenance",
+      shortLabel: "Society",
+      entryLabel: "Flat / Resident",
+      targetLabel: "Assessment",
+      paidLabel: "Collected",
+      dueLabel: "Balance",
+    },
+    custom: {
+      label: "Custom Book",
+      shortLabel: "Custom",
+      entryLabel: "Entry Name",
+      targetLabel: "Target",
+      paidLabel: "Paid",
+      dueLabel: "Due",
+    },
+  },
+  hi: {
+    chanda: {
+      label: "चंदा संग्रह",
+      shortLabel: "चंदा",
+      entryLabel: "दाता / सदस्य",
+      targetLabel: "तय राशि",
+      paidLabel: "प्राप्त",
+      dueLabel: "बकाया",
+    },
+    shopping: {
+      label: "शॉपिंग सूची",
+      shortLabel: "शॉपिंग",
+      entryLabel: "सामान / विक्रेता",
+      targetLabel: "अनुमानित बजट",
+      paidLabel: "खर्च",
+      dueLabel: "शेष",
+    },
+    event_budget: {
+      label: "इवेंट बजट",
+      shortLabel: "इवेंट",
+      entryLabel: "खर्च मद",
+      targetLabel: "आवंटित",
+      paidLabel: "भुगतान",
+      dueLabel: "लंबित",
+    },
+    society_maintenance: {
+      label: "सोसायटी मेंटेनेंस",
+      shortLabel: "सोसायटी",
+      entryLabel: "फ्लैट / निवासी",
+      targetLabel: "निर्धारित",
+      paidLabel: "संग्रहित",
+      dueLabel: "शेष",
+    },
+    custom: {
+      label: "कस्टम बही",
+      shortLabel: "कस्टम",
+      entryLabel: "प्रविष्टि नाम",
+      targetLabel: "लक्ष्य",
+      paidLabel: "भुगतान",
+      dueLabel: "बकाया",
+    },
+  },
+  bn: {
+    chanda: {
+      label: "চাঁদা সংগ্রহ",
+      shortLabel: "চাঁদা",
+      entryLabel: "দাতা / সদস্য",
+      targetLabel: "ধার্য",
+      paidLabel: "জমা",
+      dueLabel: "বাকি",
+    },
+    shopping: {
+      label: "বাজারের ফর্দ",
+      shortLabel: "কেনাকাটা",
+      entryLabel: "জিনিস / দোকান",
+      targetLabel: "আনুমানিক বাজেট",
+      paidLabel: "খরচ",
+      dueLabel: "অবশিষ্ট",
+    },
+    event_budget: {
+      label: "ইভেন্ট বাজেট",
+      shortLabel: "ইভেন্ট",
+      entryLabel: "খরচের খাত",
+      targetLabel: "বরাদ্দ",
+      paidLabel: "প্রদত্ত",
+      dueLabel: "বাকি",
+    },
+    society_maintenance: {
+      label: "সোসাইটি মেইনটেন্যান্স",
+      shortLabel: "সোসাইটি",
+      entryLabel: "ফ্ল্যাট / বাসিন্দা",
+      targetLabel: "ধার্য বিল",
+      paidLabel: "সংগৃহীত",
+      dueLabel: "বকেয়া",
+    },
+    custom: {
+      label: "কাস্টম খাতা",
+      shortLabel: "কাস্টম",
+      entryLabel: "এন্ট্রির নাম",
+      targetLabel: "লক্ষ্য",
+      paidLabel: "জমা",
+      dueLabel: "বাকি",
+    },
+  },
+};
+
+export function getLocalizedBookMeta(
+  type: BookType,
+  lang: ReceiptLang
+): BookTypeMeta {
+  return {
+    ...BOOK_TYPE_CONFIG[type],
+    ...LOCALIZED_BOOK_META[lang][type],
+  };
+}
+
 function sanitizeWhatsAppPhone(raw?: string): string {
   if (!raw) return "";
   const digits = raw.replace(/\D/g, "");

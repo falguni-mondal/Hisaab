@@ -16,6 +16,7 @@ export const SYNCABLE_TABLE_NAMES = [
   "clients",
   "products",
   "invoices",
+  "invoiceTemplates",
   "debtContacts",
   "debtEntries",
   "debtPayments",

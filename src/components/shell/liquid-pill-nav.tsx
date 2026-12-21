@@ -2,11 +2,11 @@
 
 import { useLayoutEffect, useRef } from "react";
 import {
+  BookOpen,
   Calculator,
   FileText,
   HandCoins,
   Plane,
-  Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -29,7 +29,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: "invoice", label: "Invoice", shortLabel: "Invoice", icon: FileText },
   { id: "debt", label: "Udhaar", shortLabel: "Udhaar", icon: HandCoins },
   { id: "calculator", label: "Calc", shortLabel: "Calc", icon: Calculator },
-  { id: "chanda", label: "Chanda", shortLabel: "Chanda", icon: Users },
+  { id: "chanda", label: "Books", shortLabel: "Books", icon: BookOpen },
   { id: "trip", label: "Trip", shortLabel: "Trip", icon: Plane },
 ];
 

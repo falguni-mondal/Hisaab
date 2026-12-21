@@ -50,11 +50,13 @@ import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
   BOOK_TYPE_CONFIG,
   BOOK_TYPES_LIST,
+  BOOKS_UI_COPY,
   buildChandaWhatsAppUrl,
   computeBookSummary,
   generateNextReceiptNo,
   getEntryDue,
   getEntryStatus,
+  getLocalizedBookMeta,
   hasSerialGaps,
   resolveBookColumns,
   type ReceiptLang,
@@ -198,7 +200,18 @@ export function ChandaModule() {
   const [statusFilter, setStatusFilter] = useState<
     "all" | "paid" | "partial" | "unpaid"
   >("all");
-  const [receiptLang, setReceiptLang] = useState<ReceiptLang>("en");
+  const [receiptLang, setReceiptLangState] = useState<ReceiptLang>(() => {
+    if (typeof window === "undefined") return "en";
+    const saved = window.localStorage.getItem("hisaab-books-lang");
+    return saved === "hi" || saved === "bn" ? saved : "en";
+  });
+  const setReceiptLang = useCallback((lang: ReceiptLang) => {
+    setReceiptLangState(lang);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("hisaab-books-lang", lang);
+    }
+  }, []);
+  const ui = BOOKS_UI_COPY[receiptLang];
   const [collectorName, setCollectorName] = useState("Committee");
   const [exporting, setExporting] = useState<"excel" | "csv" | "pdf" | null>(
     null
@@ -252,9 +265,10 @@ export function ChandaModule() {
   }, [activeBook, safeAllEntries, allPayments]);
 
   const summary = useMemo(() => computeBookSummary(safeEntries), [safeEntries]);
-  const bookMeta = activeBook
-    ? BOOK_TYPE_CONFIG[activeBook.bookType]
-    : BOOK_TYPE_CONFIG.chanda;
+  const bookMeta = useMemo(
+    () => getLocalizedBookMeta(activeBook?.bookType ?? "chanda", receiptLang),
+    [activeBook?.bookType, receiptLang]
+  );
 
   const { showSerialNo, showDate } = useMemo(
     () =>
@@ -733,7 +747,7 @@ export function ChandaModule() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <h1 className="font-display text-2xl font-bold text-ink">
-            Chanda &amp; Books
+            {ui.pageTitle}
           </h1>
           {activeBook && (
             <span className="rounded-full bg-accent/12 px-2.5 py-0.5 text-xs font-semibold text-accent">
@@ -776,7 +790,7 @@ export function ChandaModule() {
                 className="min-h-[42px] px-3.5 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs hover:opacity-95 cursor-pointer"
               >
                 <Zap className="h-4 w-4" />
-                Rapid Collect
+                {ui.rapidCollect}
               </button>
               <button
                 type="button"
@@ -784,7 +798,7 @@ export function ChandaModule() {
                 className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-medium text-ink hover:bg-canvas flex items-center gap-1.5 cursor-pointer"
               >
                 <History className="h-4 w-4 text-ink-muted" />
-                Audit ({auditLogs?.length ?? 0})
+                {ui.audit} ({auditLogs?.length ?? 0})
               </button>
             </>
           )}
@@ -794,7 +808,7 @@ export function ChandaModule() {
             className="min-h-[42px] px-3.5 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="h-4 w-4 text-accent" />
-            New Book
+            {ui.newBook}
           </button>
         </div>
       </div>
@@ -838,12 +852,9 @@ export function ChandaModule() {
           </div>
           <div className="max-w-md mx-auto space-y-1">
             <h2 className="font-display text-lg font-bold text-ink">
-              Create your first collection or budget book
+              {ui.emptyTitle}
             </h2>
-            <p className="text-xs text-ink-muted">
-              Track Puja Chanda, Society Maintenance, Shopping Lists, or Event
-              Budgets with dual averages, membership grids, and yearly archives.
-            </p>
+            <p className="text-xs text-ink-muted">{ui.emptyDesc}</p>
           </div>
           <button
             type="button"
@@ -851,7 +862,7 @@ export function ChandaModule() {
             className="min-h-[44px] px-5 rounded-xl bg-accent text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            Create First Book
+            {ui.createFirstBook}
           </button>
         </div>
       )}
@@ -884,7 +895,7 @@ export function ChandaModule() {
                 )}
               >
                 <Users className="h-3.5 w-3.5" />
-                Membership ({members?.length ?? 0})
+                {ui.membership} ({members?.length ?? 0})
               </button>
               <button
                 type="button"
@@ -897,26 +908,35 @@ export function ChandaModule() {
                 )}
               >
                 <Archive className="h-3.5 w-3.5" />
-                Archive ({availableYears.length})
+                {ui.archive} ({availableYears.length})
               </button>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
-              {/* WhatsApp Language Toggle */}
-              <div className="inline-flex items-center rounded-xl bg-surface border border-border p-0.5 text-[11px] font-semibold">
-                {(["en", "hi", "bn"] as const).map((lang) => (
+              {/* Books UI & WhatsApp Receipt Language Toggle */}
+              <div
+                title={ui.langHint}
+                className="inline-flex items-center rounded-xl bg-surface border border-border p-0.5 text-[11px] font-semibold"
+              >
+                {(
+                  [
+                    { id: "en", label: "EN" },
+                    { id: "hi", label: "हिं" },
+                    { id: "bn", label: "বাং" },
+                  ] as const
+                ).map((lang) => (
                   <button
-                    key={lang}
+                    key={lang.id}
                     type="button"
-                    onClick={() => setReceiptLang(lang)}
+                    onClick={() => setReceiptLang(lang.id)}
                     className={cn(
-                      "min-h-[32px] px-2 rounded-lg uppercase cursor-pointer",
-                      receiptLang === lang
-                        ? "bg-accent/15 text-accent"
+                      "min-h-[32px] px-2.5 rounded-lg transition-colors cursor-pointer",
+                      receiptLang === lang.id
+                        ? "bg-accent text-white"
                         : "text-ink-muted hover:text-ink"
                     )}
                   >
-                    {lang}
+                    {lang.label}
                   </button>
                 ))}
               </div>
@@ -962,7 +982,7 @@ export function ChandaModule() {
                 onClick={() => openEditBook(activeBook)}
                 className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-border text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
               >
-                Settings
+                {ui.settings}
               </button>
             </div>
           </div>
@@ -1028,7 +1048,7 @@ export function ChandaModule() {
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                   <div className="rounded-xl bg-canvas p-3">
                     <div className="text-[11px] text-ink-muted">
-                      Total {bookMeta.targetLabel}
+                      {ui.totalPrefix} {bookMeta.targetLabel}
                     </div>
                     <PrivacyAmount
                       paise={summary.totalTarget}
@@ -1038,7 +1058,7 @@ export function ChandaModule() {
                   </div>
                   <div className="rounded-xl bg-canvas p-3">
                     <div className="text-[11px] text-ink-muted">
-                      Total {bookMeta.paidLabel}
+                      {ui.totalPrefix} {bookMeta.paidLabel}
                     </div>
                     <PrivacyAmount
                       paise={summary.totalCollected}
@@ -1048,7 +1068,7 @@ export function ChandaModule() {
                   </div>
                   <div className="rounded-xl bg-canvas p-3">
                     <div className="text-[11px] text-ink-muted">
-                      Total {bookMeta.dueLabel}
+                      {ui.totalPrefix} {bookMeta.dueLabel}
                     </div>
                     <PrivacyAmount
                       paise={summary.totalDue}
@@ -1058,7 +1078,7 @@ export function ChandaModule() {
                   </div>
                   <div className="rounded-xl bg-canvas p-3">
                     <div className="text-[11px] text-ink-muted">
-                      Realized Avg ({summary.paidCount} paid)
+                      {ui.realizedAvg} ({summary.paidCount} {ui.paidCountSuffix})
                     </div>
                     <PrivacyAmount
                       paise={summary.realizedAverage}
@@ -1068,7 +1088,7 @@ export function ChandaModule() {
                   </div>
                   <div className="col-span-2 md:col-span-1 rounded-xl bg-canvas p-3">
                     <div className="text-[11px] text-ink-muted">
-                      Expected Avg ({summary.totalEntries} listed)
+                      {ui.expectedAvg} ({summary.totalEntries} {ui.listedCountSuffix})
                     </div>
                     <PrivacyAmount
                       paise={summary.expectedAverage}
@@ -1085,7 +1105,7 @@ export function ChandaModule() {
                       {summary.progressPct >= 100 && (
                         <Sparkles className="h-3.5 w-3.5 text-income" />
                       )}
-                      {summary.paidCount} of {summary.totalEntries} paid
+                      {summary.paidCount} {ui.ofWord} {summary.totalEntries} {ui.paidCountSuffix}
                       {summary.totalExtra > 0 && (
                         <span className="text-income font-medium">
                           · +
@@ -1093,7 +1113,7 @@ export function ChandaModule() {
                             paise={summary.totalExtra}
                             omitZeroPaise
                           />{" "}
-                          extra
+                          {ui.extraWord}
                         </span>
                       )}
                     </span>
@@ -1128,7 +1148,7 @@ export function ChandaModule() {
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder={`Search ${bookMeta.entryLabel.toLowerCase()}, receipt #, collector...`}
+                    placeholder={`${ui.searchPrefix} ${bookMeta.entryLabel}, ${ui.searchSuffix}`}
                     className="w-full min-h-[44px] rounded-xl bg-surface border border-border pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/40"
                   />
                 </div>
@@ -1136,10 +1156,10 @@ export function ChandaModule() {
                 <div className="flex items-center gap-1.5 overflow-x-auto">
                   {(
                     [
-                      { id: "all", label: "All" },
-                      { id: "paid", label: "Paid" },
-                      { id: "partial", label: "Partial" },
-                      { id: "unpaid", label: "Unpaid" },
+                      { id: "all", label: ui.all },
+                      { id: "paid", label: ui.paid },
+                      { id: "partial", label: ui.partial },
+                      { id: "unpaid", label: ui.unpaid },
                     ] as const
                   ).map((pill) => (
                     <button
@@ -1163,7 +1183,7 @@ export function ChandaModule() {
                     className="shrink-0 min-h-[44px] px-4 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    Add Entry
+                    {ui.addEntry}
                   </button>
                 </div>
               </div>
@@ -1172,7 +1192,7 @@ export function ChandaModule() {
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-[11px] font-medium text-ink-muted mr-0.5">
-                    Columns:
+                    {ui.columns}
                   </span>
                   <button
                     type="button"
@@ -1186,7 +1206,7 @@ export function ChandaModule() {
                     )}
                   >
                     <Hash className="h-3 w-3" />
-                    Auto-Serial
+                    {ui.autoSerial}
                   </button>
                   <button
                     type="button"
@@ -1200,7 +1220,7 @@ export function ChandaModule() {
                     )}
                   >
                     <Calendar className="h-3 w-3" />
-                    Auto-Date
+                    {ui.autoDate}
                   </button>
                   {serialNeedsRenumber && (
                     <button
@@ -1210,14 +1230,14 @@ export function ChandaModule() {
                       className="min-h-[32px] px-2.5 rounded-lg border border-warning/40 bg-warning/10 text-warning text-[11px] font-semibold flex items-center gap-1 hover:bg-warning/15 transition-colors cursor-pointer"
                     >
                       <ListOrdered className="h-3 w-3" />
-                      Renumber 1–{safeEntries.length}
+                      {ui.renumber} 1–{safeEntries.length}
                     </button>
                   )}
                 </div>
 
                 {!reorderEnabled && safeEntries.length > 1 && (
                   <p className="text-[11px] text-ink-muted">
-                    Filtered view — clear filter to drag-reorder.
+                    {ui.filteredHint}
                   </p>
                 )}
               </div>
@@ -1227,12 +1247,11 @@ export function ChandaModule() {
                 <div className="rounded-2xl bg-surface border border-dashed border-border p-10 text-center space-y-2">
                   <p className="text-sm font-medium text-ink">
                     {safeEntries.length === 0
-                      ? `No entries in "${activeBook.title}" (${selectedYear}) yet`
-                      : "No entries match your current filter"}
+                      ? `${ui.noEntriesPrefix} "${activeBook.title}" (${selectedYear}) ${ui.noEntriesSuffix}`.trim()
+                      : ui.noFilterMatch}
                   </p>
                   <p className="text-xs text-ink-muted">
-                    Use Add Entry or Door-to-Door Rapid Collect to start
-                    recording.
+                    {ui.startRecordingHint}
                   </p>
                 </div>
               ) : (
@@ -1270,10 +1289,10 @@ export function ChandaModule() {
                                   {bookMeta.refLabel}
                                 </th>
                                 {showDate && (
-                                  <th className="py-3 px-2 text-right">Date</th>
+                                  <th className="py-3 px-2 text-right">{ui.dateCol}</th>
                                 )}
                                 <th className="py-3 pl-2 pr-3 text-right">
-                                  Actions
+                                  {ui.actionsCol}
                                 </th>
                               </tr>
                             </thead>

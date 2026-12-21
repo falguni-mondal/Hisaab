@@ -66,6 +66,36 @@ export interface RecurringRule extends SyncableEntity {
 
 /* ========================= 2. INVOICE ========================= */
 export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "overdue";
+export type InvoiceFontFamily = "sans" | "serif" | "mono";
+export type InvoiceHeaderLayout = "split" | "banner" | "centered" | "sidebar";
+export type InvoiceTableStyle = "striped" | "bordered" | "minimal" | "bold";
+
+export interface InvoiceTemplateStyle {
+  primaryColor: string;
+  accentColor: string;
+  surfaceTint: string;
+  fontFamily: InvoiceFontFamily;
+  headerLayout: InvoiceHeaderLayout;
+  tableStyle: InvoiceTableStyle;
+  documentTitle: string;
+  footerNote: string;
+  showLogo: boolean;
+  showGstin: boolean;
+  showHsn: boolean;
+  showUpiQr: boolean;
+  showAmountInWords: boolean;
+  showBankDetails: boolean;
+  showSignature: boolean;
+  showNotes: boolean;
+}
+
+export interface InvoiceTemplate extends SyncableEntity {
+  name: string;
+  description: string;
+  baseTemplateId: string;
+  style: InvoiceTemplateStyle;
+  isDefault?: boolean;
+}
 
 export interface BusinessProfile extends SyncableEntity {
   businessName: string;
@@ -76,10 +106,12 @@ export interface BusinessProfile extends SyncableEntity {
   phone: string;
   email: string;
   upiId: string;
+  bankDetails?: string;
   logoDataUrl?: string | null;
   signatureDataUrl?: string | null;
   invoicePrefix: string; // e.g. "HSB-"
   nextInvoiceNumber: number;
+  defaultTemplateId?: string;
 }
 
 export interface InvoiceClient extends SyncableEntity {
@@ -134,6 +166,8 @@ export interface Invoice extends SyncableEntity {
   status: InvoiceStatus;
   notes: string;
   linkedWalletId?: string | null;
+  templateId?: string;
+  styleSnapshot?: InvoiceTemplateStyle;
 }
 
 /* ========================= 3. DEBT / UDHAAR ========================= */
