@@ -6,6 +6,7 @@ import { useSmoothScroll } from "@/components/providers/smooth-scroll-provider";
 import { LiquidPillNav, NAV_ITEMS } from "@/components/shell/liquid-pill-nav";
 import { TopBar } from "@/components/shell/top-bar";
 import { SettingsSheet } from "@/components/shell/settings-sheet";
+import { QrTransferSheet } from "@/components/shell/qr-transfer-sheet";
 import { BridgeReceiverSheet } from "@/components/shell/bridge-receiver-sheet";
 import { AuthSheet, type AuthUser } from "@/components/shell/auth-sheet";
 import {
@@ -35,6 +36,7 @@ export function WorkspaceShell() {
   const scrollPositionsRef = useRef<Partial<Record<ModuleId, number>>>({});
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [syncState, setSyncState] = useState<SyncState>("idle");
@@ -112,6 +114,7 @@ export function WorkspaceShell() {
           pinEnabled={pinEnabled}
           onLockNow={lockNow}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenQrTransfer={() => setQrOpen(true)}
           user={user}
           syncState={syncState}
           onOpenAuth={() => setAuthOpen(true)}
@@ -153,6 +156,8 @@ export function WorkspaceShell() {
         pinEnabled={pinEnabled}
         onPinChanged={refreshPinState}
       />
+
+      <QrTransferSheet open={qrOpen} onClose={() => setQrOpen(false)} />
 
       <AuthSheet
         open={authOpen}

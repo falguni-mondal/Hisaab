@@ -7,6 +7,7 @@ import {
   EyeOff,
   Lock,
   Moon,
+  QrCode,
   RefreshCw,
   Settings2,
   Sun,
@@ -22,6 +23,7 @@ interface TopBarProps {
   pinEnabled: boolean;
   onLockNow: () => void;
   onOpenSettings: () => void;
+  onOpenQrTransfer: () => void;
   user: AuthUser | null;
   syncState: SyncState;
   onOpenAuth: () => void;
@@ -31,6 +33,7 @@ export function TopBar({
   pinEnabled,
   onLockNow,
   onOpenSettings,
+  onOpenQrTransfer,
   user,
   syncState,
   onOpenAuth,
@@ -51,6 +54,11 @@ export function TopBar({
     togglePrivacyBlur();
   };
 
+  const handleOpenQr = () => {
+    void triggerHaptic("light");
+    onOpenQrTransfer();
+  };
+
   return (
     <header className="sticky top-0 z-20 bg-canvas/90 backdrop-blur-md border-b border-border/80 safe-top">
       <div className="max-w-6xl mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-2">
@@ -64,6 +72,18 @@ export function TopBar({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {/* Smart Offline QR Delta Sync */}
+          <button
+            type="button"
+            onClick={handleOpenQr}
+            aria-label="Open Smart Offline QR Sync"
+            title="Smart Offline QR Sync"
+            className="min-h-[44px] min-w-[44px] sm:px-2.5 flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface text-ink hover:border-accent/50 text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <QrCode className="h-4 w-4 text-accent" />
+            <span className="hidden lg:inline">QR Sync</span>
+          </button>
+
           {/* Cloud Sync / Account Trigger */}
           <button
             type="button"
