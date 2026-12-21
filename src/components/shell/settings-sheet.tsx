@@ -13,7 +13,7 @@ import {
   Search,
   ShieldCheck,
   TrendingUp,
-  Upload,
+  Import,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import type { AuthUser } from "@/components/shell/auth-sheet";
@@ -475,7 +475,7 @@ export function SettingsSheet({
               onClick={() => fileInputRef.current?.click()}
               className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
             >
-              <Upload className="h-4 w-4" />
+              <Import className="h-4 w-4" />
               Restore Vault
             </button>
           </div>

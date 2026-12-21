@@ -6,7 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   Square,
-  Upload,
+  Import,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
@@ -345,7 +345,7 @@ export function BookBulkImportSheet({
               onClick={() => fileRef.current?.click()}
               className="min-h-[38px] px-3 rounded-xl bg-accent/12 text-accent text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
-              <Upload className="h-3.5 w-3.5" /> Upload CSV / TSV
+              <Import className="h-3.5 w-3.5" /> Import CSV / TSV
             </button>
             <button
               type="button"
@@ -377,7 +377,7 @@ export function BookBulkImportSheet({
               Parsed {rows.length} row{rows.length === 1 ? "" : "s"} (
               {selectedIds.size} selected)
             </div>
-            <div className="max-h-60 overflow-y-auto rounded-xl border border-border divide-y divide-border/70">
+            <div className="max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-border divide-y divide-border/70">
               {rows.map((r) => {
                 const isDup = existingNameSet.has(r.name.trim().toLowerCase());
                 const checked = selectedIds.has(r.tempId);

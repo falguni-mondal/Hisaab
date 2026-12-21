@@ -6,7 +6,7 @@ import {
   FileSpreadsheet,
   MessageSquareText,
   Square,
-  Upload,
+  Import,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
@@ -225,7 +225,7 @@ export function SmartImportSheet({
                   onClick={() => fileRef.current?.click()}
                   className="min-h-[32px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-accent flex items-center gap-1 cursor-pointer"
                 >
-                  <Upload className="h-3.5 w-3.5" /> Upload CSV
+                  <Import className="h-3.5 w-3.5" /> Import CSV
                 </button>
               </>
             )}
@@ -255,7 +255,7 @@ export function SmartImportSheet({
               </span>
             </div>
 
-            <div className="max-h-64 overflow-y-auto rounded-xl border border-border divide-y divide-border/70">
+            <div className="max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-border divide-y divide-border/70">
               {parsedRows.map((row) => {
                 const refId = buildImportSourceRefId(effectiveWalletId, row);
                 const isDup = existingRefSet.has(refId);

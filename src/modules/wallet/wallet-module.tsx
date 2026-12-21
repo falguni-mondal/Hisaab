@@ -12,7 +12,7 @@ import {
   Plus,
   Target,
   Trash2,
-  Upload,
+  Import,
   Wallet as WalletIcon,
 } from "lucide-react";
 import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
@@ -286,7 +286,7 @@ export function WalletModule() {
             onClick={() => setImportOpen(true)}
             className="min-h-[44px] px-3 rounded-xl bg-surface border border-border text-ink text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:border-accent/50"
           >
-            <Upload className="h-3.5 w-3.5 text-accent" />
+            <Import className="h-3.5 w-3.5 text-accent" />
             <span className="hidden sm:inline">SMS / CSV</span>
           </button>
 

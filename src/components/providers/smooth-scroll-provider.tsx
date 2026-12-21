@@ -53,11 +53,18 @@ export function SmoothScrollProvider({
     if (prefersReducedMotion) return;
 
     // Rule 1 & 3: Single RAF ticker via GSAP + syncTouch: false for native mobile & @dnd-kit safety
+    // allowNestedScroll: true + prevent guard ensures Lenis never hijacks modals, dialogs, textareas, or inner scroll lists
     const lenis = new Lenis({
       autoRaf: false,
       syncTouch: false,
       lerp: 0.12,
       smoothWheel: true,
+      allowNestedScroll: true,
+      prevent: (node) =>
+        node.getAttribute?.("role") === "dialog" ||
+        node.getAttribute?.("aria-modal") === "true" ||
+        node.tagName === "TEXTAREA" ||
+        node.tagName === "SELECT",
     });
 
     lenisRef.current = lenis;
@@ -77,15 +84,24 @@ export function SmoothScrollProvider({
     };
   }, []);
 
-  // Rule 2: Pause Lenis whenever a BottomSheet/Modal is open
+  // Rule 2: Pause Lenis (and lock root overflow when Lenis is inactive) whenever any Sheet/Modal is open
   useEffect(() => {
     const lenis = lenisRef.current;
-    if (!lenis) return;
-    if (openSheetCount > 0) {
-      lenis.stop();
+    if (lenis) {
+      if (openSheetCount > 0) {
+        lenis.stop();
+      } else {
+        lenis.start();
+      }
     } else {
-      lenis.start();
+      document.documentElement.style.overflow =
+        openSheetCount > 0 ? "hidden" : "";
     }
+    return () => {
+      if (!lenisRef.current) {
+        document.documentElement.style.overflow = "";
+      }
+    };
   }, [openSheetCount]);
 
   const scrollToTop = useCallback((immediate = false) => {

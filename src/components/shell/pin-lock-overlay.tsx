@@ -9,6 +9,7 @@ import {
   verifyLocalPin,
 } from "@/lib/vault-crypto";
 import { triggerHaptic } from "@/lib/capacitor-bridge";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
 const SESSION_UNLOCK_KEY = "hisaab-pin-unlocked";
 
@@ -23,6 +24,8 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const acquireScrollLock = useWorkspaceStore((s) => s.acquireScrollLock);
+  const releaseScrollLock = useWorkspaceStore((s) => s.releaseScrollLock);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -31,6 +34,12 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
       setRendered(true);
     }
   }, [locked]);
+
+  useEffect(() => {
+    if (!rendered) return;
+    acquireScrollLock();
+    return () => releaseScrollLock();
+  }, [rendered, acquireScrollLock, releaseScrollLock]);
 
   useLayoutEffect(() => {
     if (!rendered || !backdropRef.current || !cardRef.current) return;
@@ -118,6 +127,7 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
   return (
     <div
       ref={backdropRef}
+      data-lenis-prevent=""
       role="dialog"
       aria-modal="true"
       aria-label="Unlock Hisaab"

@@ -888,7 +888,7 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
                             </button>
                           </div>
                         </div>
-                        <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                        <div className="max-h-40 overflow-y-auto overscroll-contain space-y-1 pr-1">
                           {selectableRows.length === 0 ? (
                             <p className="text-xs text-ink-muted py-2 text-center">
                               No rows available to select.

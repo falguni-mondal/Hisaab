@@ -31,9 +31,9 @@ import {
   ListOrdered,
   Plus,
   Search,
+  Import,
   Sparkles,
   Trash2,
-  Upload,
   Users,
   Zap,
 } from "lucide-react";
@@ -950,7 +950,7 @@ export function ChandaModule() {
                 title="Bulk Import CSV / TSV / Paste"
                 className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-border text-xs font-medium text-ink hover:bg-canvas flex items-center gap-1 cursor-pointer"
               >
-                <Upload className="h-3.5 w-3.5 text-brand" />
+                <Import className="h-3.5 w-3.5 text-brand" />
                 <span className="hidden sm:inline">Import</span>
               </button>
               <button

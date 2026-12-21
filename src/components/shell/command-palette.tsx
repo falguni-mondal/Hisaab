@@ -63,10 +63,13 @@ export function CommandPalette({
   const setActiveWalletId = useWorkspaceStore((s) => s.setActiveWalletId);
   const setActiveBookId = useWorkspaceStore((s) => s.setActiveBookId);
   const setActiveTripId = useWorkspaceStore((s) => s.setActiveTripId);
+  const acquireScrollLock = useWorkspaceStore((s) => s.acquireScrollLock);
+  const releaseScrollLock = useWorkspaceStore((s) => s.releaseScrollLock);
 
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const activeItemRef = useRef<HTMLButtonElement | null>(null);
 
   const pulse = useNetWorthSummary();
 
@@ -493,6 +496,21 @@ export function CommandPalette({
   const clampedIndex =
     items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1);
 
+  // Pause Lenis background scroll while CommandPalette is open
+  useEffect(() => {
+    if (!open) return;
+    acquireScrollLock();
+    return () => {
+      releaseScrollLock();
+    };
+  }, [open, acquireScrollLock, releaseScrollLock]);
+
+  // Keep keyboard-selected item visible inside the scrollable results list
+  useEffect(() => {
+    if (!open) return;
+    activeItemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, clampedIndex]);
+
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -522,6 +540,7 @@ export function CommandPalette({
 
   return (
     <div
+      data-lenis-prevent=""
       className="fixed inset-0 z-50 flex items-start justify-center pt-[8vh] sm:pt-[12vh] px-3 bg-ink/45 backdrop-blur-xs"
       onClick={onClose}
       role="dialog"
@@ -593,7 +612,10 @@ export function CommandPalette({
         )}
 
         {/* Results List */}
-        <div className="overflow-y-auto p-2 space-y-1 flex-1">
+        <div
+          data-lenis-prevent=""
+          className="overflow-y-auto overscroll-contain p-2 space-y-1 flex-1"
+        >
           {items.length === 0 ? (
             <div className="py-10 text-center text-xs text-ink-muted">
               No matches found for &ldquo;{query}&rdquo; across your local vault.
@@ -613,6 +635,7 @@ export function CommandPalette({
                     </div>
                   )}
                   <button
+                    ref={isSelected ? activeItemRef : null}
                     type="button"
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={item.onSelect}
