@@ -18,6 +18,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  Wallet,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -52,6 +53,7 @@ import type {
 export function TripModule() {
   const locale = useWorkspaceStore((s) => s.locale);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
+  const dispatchBridge = useWorkspaceStore((s) => s.dispatchBridge);
 
   const trips = useLiveQuery(async () => {
     const all = await getLocalDb().trips.toArray();
@@ -708,6 +710,21 @@ export function TripModule() {
                               Push to Udhaar
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispatchBridge({
+                                target: "wallet",
+                                amountPaise: t.amount,
+                                note: `${activeTrip.title}: ${t.fromName} → ${t.toName}`,
+                                source: "trip",
+                              })
+                            }
+                            className="min-h-[36px] px-2.5 rounded-lg bg-surface border border-border hover:border-income text-[11px] font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Wallet className="h-3.5 w-3.5 text-income" />
+                            Log to Wallet
+                          </button>
                         </div>
                       </div>
                     ))}

@@ -10,10 +10,10 @@ export const THEME_MIRROR_KEY = "hisaab-theme";
 
 export interface BridgeIntent {
   id: string;
-  target: "wallet" | "debt" | "chanda" | "trip";
+  target: "wallet" | "debt" | "chanda" | "trip" | "goal";
   amountPaise: Paise;
   note: string;
-  source: "calculator";
+  source: "calculator" | "trip";
 }
 
 function mirrorThemeSync(theme: ThemeMode): void {
@@ -113,7 +113,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         })),
       dispatchBridge: (intent) =>
         set({
-          activeTab: intent.target,
+          activeTab: intent.target === "goal" ? "wallet" : intent.target,
           bridgeIntent: { ...intent, id: crypto.randomUUID() },
         }),
       clearBridgeIntent: () => set({ bridgeIntent: null }),

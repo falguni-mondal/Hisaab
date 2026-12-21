@@ -21,7 +21,9 @@ export function CalculatorModule() {
   } | null>(null);
   const dispatchBridge = useWorkspaceStore((s) => s.dispatchBridge);
 
-  const handleDispatch = (target: "wallet" | "debt" | "chanda" | "trip") => {
+  const handleDispatch = (
+    target: "wallet" | "debt" | "chanda" | "trip" | "goal"
+  ) => {
     if (!sendPayload || sendPayload.paise <= 0) return;
     const payload = sendPayload;
     setSendPayload(null);
@@ -113,15 +115,19 @@ export function CalculatorModule() {
                 [
                   { id: "wallet", label: "Wallet Entry" },
                   { id: "debt", label: "Udhaar Ledger" },
-                  { id: "chanda", label: "Chanda Book" },
+                  { id: "chanda", label: "Books Entry" },
                   { id: "trip", label: "Trip Expense" },
+                  { id: "goal", label: "Savings Goal" },
                 ] as const
               ).map((dest) => (
                 <button
                   key={dest.id}
                   type="button"
                   onClick={() => handleDispatch(dest.id)}
-                  className="min-h-[48px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink cursor-pointer"
+                  className={cn(
+                    "min-h-[48px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink cursor-pointer",
+                    dest.id === "goal" && "col-span-2 bg-accent/10 border-accent/35 text-accent"
+                  )}
                 >
                   {dest.label}
                 </button>

@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowRightLeft, CheckCircle2 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
-import { createSyncMeta, getLocalDb } from "@/lib/dexie";
+import { createSyncMeta, getLocalDb, touchSyncMeta } from "@/lib/dexie";
 import { formatCurrency, splitPaiseEvenly } from "@/lib/money";
 import {
   BOOK_TYPE_CONFIG,
@@ -21,6 +21,7 @@ import type {
   DebtEntry,
   Paise,
   PaymentMode,
+  SavingsGoal,
   TripExpense,
   WalletTransaction,
 } from "@/types/hisaab";
@@ -56,6 +57,13 @@ export function BridgeReceiverSheet() {
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
   }, []);
 
+  const savingsGoals = useLiveQuery(async () => {
+    const all = await getLocalDb().savingsGoals.toArray();
+    return all
+      .filter((g) => g.deletedAt === null)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }, []);
+
   // Shared form state
   const [amountPaise, setAmountPaise] = useState<Paise>(0);
   const [note, setNote] = useState("");
@@ -82,6 +90,11 @@ export function BridgeReceiverSheet() {
   const [tripCategory, setTripCategory] =
     useState<TripExpense["category"]>("food");
 
+  // Savings Goal fields
+  const [goalAction, setGoalAction] = useState<"create" | "contribute">("create");
+  const [goalId, setGoalId] = useState("");
+  const [newGoalTitle, setNewGoalTitle] = useState("");
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +103,7 @@ export function BridgeReceiverSheet() {
     setAmountPaise(bridgeIntent.amountPaise);
     setNote(bridgeIntent.note);
     setTripTitle(bridgeIntent.note || "Calculated Expense");
+    setNewGoalTitle(bridgeIntent.note || "Savings Target");
     setDate(new Date().toISOString().slice(0, 10));
     setError(null);
   }, [bridgeIntent]);
@@ -110,13 +124,18 @@ export function BridgeReceiverSheet() {
     if (trips?.length && !tripId) setTripId(trips[0].id);
   }, [trips, tripId]);
 
+  useEffect(() => {
+    if (savingsGoals?.length && !goalId) setGoalId(savingsGoals[0].id);
+  }, [savingsGoals, goalId]);
+
   if (!bridgeIntent) return null;
 
   const targetTitle: Record<typeof bridgeIntent.target, string> = {
     wallet: "Save to Wallet",
     debt: "Save to Udhaar Ledger",
-    chanda: "Save to Chanda Book",
+    chanda: "Save to Books Entry",
     trip: "Save to Trip Expense",
+    goal: "Save to Savings Goal",
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -254,6 +273,32 @@ export function BridgeReceiverSheet() {
           note: note.trim(),
         };
         await db.tripExpenses.add(expense);
+      } else if (bridgeIntent.target === "goal") {
+        if (goalAction === "contribute" && savingsGoals && savingsGoals.length > 0) {
+          const targetGoal =
+            savingsGoals.find((g) => g.id === goalId) ?? savingsGoals[0];
+          await db.savingsGoals.update(targetGoal.id, {
+            savedAmount: targetGoal.savedAmount + amountPaise,
+            ...touchSyncMeta(),
+          });
+        } else {
+          const cleanTitle = newGoalTitle.trim();
+          if (!cleanTitle) {
+            setError("Enter a title for the new savings goal.");
+            return;
+          }
+          const created: SavingsGoal = {
+            ...createSyncMeta(),
+            title: cleanTitle,
+            targetAmount: amountPaise,
+            savedAmount: 0,
+            targetDate: null,
+            linkedWalletId: wallets?.[0]?.id ?? null,
+            color: "#0D9488",
+            note: note.trim(),
+          };
+          await db.savingsGoals.put(created);
+        }
       }
 
       clearBridgeIntent();
@@ -267,7 +312,11 @@ export function BridgeReceiverSheet() {
       open={Boolean(bridgeIntent)}
       onClose={clearBridgeIntent}
       title={targetTitle[bridgeIntent.target]}
-      description="Pre-filled directly from Smart Calculator"
+      description={
+        bridgeIntent.source === "trip"
+          ? "Pre-filled directly from Trip Settlement"
+          : "Pre-filled directly from Smart Calculator"
+      }
     >
       <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
         <div className="flex items-center gap-2 rounded-xl bg-accent/10 border border-accent/25 px-3 py-2 text-xs text-accent font-medium">
@@ -495,6 +544,75 @@ export function BridgeReceiverSheet() {
               Splits evenly across all trip members (you can fine-tune in the Trip
               tab anytime).
             </p>
+          </div>
+        )}
+
+        {/* SAVINGS GOAL TARGET */}
+        {bridgeIntent.target === "goal" && (
+          <div className="space-y-3">
+            {savingsGoals && savingsGoals.length > 0 && (
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-canvas border border-border p-1">
+                <button
+                  type="button"
+                  onClick={() => setGoalAction("create")}
+                  className={cn(
+                    "min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer",
+                    goalAction === "create"
+                      ? "bg-accent text-accent-fg"
+                      : "text-ink-muted"
+                  )}
+                >
+                  New Goal Target
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGoalAction("contribute")}
+                  className={cn(
+                    "min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer",
+                    goalAction === "contribute"
+                      ? "bg-accent text-accent-fg"
+                      : "text-ink-muted"
+                  )}
+                >
+                  Add to Existing
+                </button>
+              </div>
+            )}
+
+            {goalAction === "contribute" &&
+            savingsGoals &&
+            savingsGoals.length > 0 ? (
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-muted">
+                  Savings Goal
+                </span>
+                <select
+                  value={goalId}
+                  onChange={(e) => setGoalId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
+                >
+                  {savingsGoals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-muted">
+                  New Goal Title *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={newGoalTitle}
+                  onChange={(e) => setNewGoalTitle(e.target.value)}
+                  placeholder="e.g. Emergency Fund, SIP Target"
+                  className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
+                />
+              </label>
+            )}
           </div>
         )}
 

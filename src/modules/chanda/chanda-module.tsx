@@ -33,6 +33,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   Users,
   Zap,
 } from "lucide-react";
@@ -73,6 +74,7 @@ import {
 import { RapidCollectSheet } from "@/modules/chanda/rapid-collect-sheet";
 import { AuditLogSheet } from "@/modules/chanda/audit-log-sheet";
 import { MembershipGrid } from "@/modules/chanda/membership-grid";
+import { BookBulkImportSheet } from "@/modules/chanda/book-bulk-import-sheet";
 import { YearlyArchive } from "@/modules/chanda/yearly-archive";
 import { cn } from "@/lib/utils";
 import type {
@@ -227,6 +229,7 @@ export function ChandaModule() {
   const [collectMode, setCollectMode] = useState<PaymentMode>("cash");
   const [rapidOpen, setRapidOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
 
   // Book Form State (with logical per-book Auto-Serial & Auto-Date toggles)
   const [bookTitle, setBookTitle] = useState("");
@@ -941,6 +944,15 @@ export function ChandaModule() {
                 ))}
               </div>
 
+              <button
+                type="button"
+                onClick={() => setBulkImportOpen(true)}
+                title="Bulk Import CSV / TSV / Paste"
+                className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-border text-xs font-medium text-ink hover:bg-canvas flex items-center gap-1 cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5 text-brand" />
+                <span className="hidden sm:inline">Import</span>
+              </button>
               <button
                 type="button"
                 disabled={exporting !== null}
@@ -1713,6 +1725,19 @@ export function ChandaModule() {
           onClose={() => setAuditOpen(false)}
           bookTitle={activeBook.title}
           logs={auditLogs ?? []}
+        />
+      )}
+
+      {/* Bulk CSV / TSV / Paste Import Sheet */}
+      {activeBook && (
+        <BookBulkImportSheet
+          open={bulkImportOpen}
+          onClose={() => setBulkImportOpen(false)}
+          book={activeBook}
+          year={selectedYear}
+          existingEntries={safeEntries}
+          collectorName={collectorName}
+          onLogAudit={logAudit}
         />
       )}
     </section>
