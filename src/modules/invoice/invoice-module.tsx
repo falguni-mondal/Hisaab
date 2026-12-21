@@ -6,17 +6,22 @@ import {
   BookmarkPlus,
   Building2,
   CheckCircle2,
+  Copy,
   Eye,
   FileCode2,
+  FileSpreadsheet,
   FileText,
   ImagePlus,
   LayoutTemplate,
+  Package,
   Palette,
   Pencil,
   Plus,
   Printer,
+  Search,
   Star,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
@@ -30,10 +35,15 @@ import {
 } from "@/lib/dexie";
 import { amountToIndianWords } from "@/lib/money";
 import {
+  ClientsDirectory,
+  ProductsCatalog,
+} from "@/modules/invoice/catalog-panel";
+import {
   computeInvoiceTotals,
   INDIAN_STATES,
 } from "@/modules/invoice/gst-engine";
 import {
+  exportGstSalesRegisterExcel,
   exportInvoiceDocx,
   exportInvoicePdf,
   printInvoice,
@@ -54,6 +64,7 @@ import { cn } from "@/lib/utils";
 import type {
   BusinessProfile,
   Invoice,
+  InvoiceClient,
   InvoiceFontFamily,
   InvoiceHeaderLayout,
   InvoiceLineItem,
@@ -97,6 +108,20 @@ export function InvoiceModule() {
       .sort((a, b) => b.createdAt - a.createdAt);
   }, []) ?? [];
 
+  const clients = useLiveQuery(async () => {
+    const all = await getLocalDb().clients.toArray();
+    return all
+      .filter((c) => c.deletedAt === null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, []) ?? [];
+
+  const products = useLiveQuery(async () => {
+    const all = await getLocalDb().products.toArray();
+    return all
+      .filter((p) => p.deletedAt === null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, []) ?? [];
+
   const customTemplates = useLiveQuery(async () => {
     const all = await getLocalDb().invoiceTemplates.toArray();
     return all
@@ -109,6 +134,17 @@ export function InvoiceModule() {
     return all.filter((w) => w.deletedAt === null && !w.archived);
   }, []) ?? [];
 
+  // Phase 19 Sub-tabs, Filters & GSTR-1 Export state
+  const [activeSection, setActiveSection] = useState<
+    "invoices" | "clients" | "catalog"
+  >("invoices");
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "unpaid" | "paid">(
+    "all"
+  );
+  const [monthFilter, setMonthFilter] = useState("all");
+  const [excelBusy, setExcelBusy] = useState(false);
+
   // Sheets & busy states
   const [profileOpen, setProfileOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -119,6 +155,8 @@ export function InvoiceModule() {
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
   const [markPaidTarget, setMarkPaidTarget] = useState<Invoice | null>(null);
   const [markPaidWalletId, setMarkPaidWalletId] = useState<string>("");
+  const [paymentMode, setPaymentMode] = useState<"full" | "partial">("full");
+  const [partialAmount, setPartialAmount] = useState<Paise>(0);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Business Profile form state
@@ -146,6 +184,8 @@ export function InvoiceModule() {
     d.setDate(d.getDate() + 14);
     return d.toISOString().slice(0, 10);
   });
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [saveClientToDir, setSaveClientToDir] = useState(true);
   const [clientName, setClientName] = useState("");
   const [clientGstin, setClientGstin] = useState("");
   const [clientState, setClientState] = useState("19");
@@ -166,6 +206,48 @@ export function InvoiceModule() {
   const [newTplName, setNewTplName] = useState("");
   const [newTplDefault, setNewTplDefault] = useState(false);
   const [tplSavedMsg, setTplSavedMsg] = useState<string | null>(null);
+
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    for (const inv of invoices) {
+      if (inv.issueDate && inv.issueDate.length >= 7) {
+        set.add(inv.issueDate.slice(0, 7));
+      }
+    }
+    return [...set].sort((a, b) => b.localeCompare(a));
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    const q = invoiceSearch.trim().toLowerCase();
+    return invoices.filter((inv) => {
+      if (monthFilter !== "all" && !inv.issueDate.startsWith(monthFilter)) {
+        return false;
+      }
+      if (statusFilter === "paid" && inv.status !== "paid") return false;
+      if (statusFilter === "unpaid" && inv.status === "paid") return false;
+      if (q) {
+        const hit =
+          inv.invoiceNumber.toLowerCase().includes(q) ||
+          inv.clientSnapshot.name.toLowerCase().includes(q) ||
+          inv.clientSnapshot.gstin.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [invoices, monthFilter, statusFilter, invoiceSearch]);
+
+  const kpi = useMemo(() => {
+    let totalBilled = 0;
+    let totalCollected = 0;
+    let balanceDue = 0;
+    for (const inv of filteredInvoices) {
+      const paid = Math.min(inv.paidAmount ?? 0, inv.grandTotal);
+      totalBilled += inv.grandTotal;
+      totalCollected += paid;
+      balanceDue += Math.max(0, inv.grandTotal - paid);
+    }
+    return { totalBilled, totalCollected, balanceDue };
+  }, [filteredInvoices]);
 
   const openProfileSheet = () => {
     setBizName(profile?.businessName ?? "");
@@ -229,7 +311,7 @@ export function InvoiceModule() {
     setProfileOpen(false);
   };
 
-  const openNewInvoice = () => {
+  const openNewInvoice = (prefillClient?: InvoiceClient) => {
     const prefix = profile?.invoicePrefix ?? "HSB-";
     const nextNum = profile?.nextInvoiceNumber ?? 1001 + invoices.length;
     const defaultTplId =
@@ -248,11 +330,23 @@ export function InvoiceModule() {
     const d = new Date();
     d.setDate(d.getDate() + 14);
     setDueDate(d.toISOString().slice(0, 10));
-    setClientName("");
-    setClientGstin("");
-    setClientState(profile?.stateCode ?? "19");
-    setClientAddress("");
-    setClientPhone("");
+    if (prefillClient) {
+      setSelectedClientId(prefillClient.id);
+      setSaveClientToDir(false);
+      setClientName(prefillClient.name);
+      setClientGstin(prefillClient.gstin);
+      setClientState(prefillClient.stateCode || profile?.stateCode || "19");
+      setClientAddress(prefillClient.address);
+      setClientPhone(prefillClient.phone);
+    } else {
+      setSelectedClientId(null);
+      setSaveClientToDir(true);
+      setClientName("");
+      setClientGstin("");
+      setClientState(profile?.stateCode ?? "19");
+      setClientAddress("");
+      setClientPhone("");
+    }
     setGstEnabled(true);
     setItems([makeBlankLine()]);
     setNotes("");
@@ -270,6 +364,8 @@ export function InvoiceModule() {
     setInvNumber(inv.invoiceNumber);
     setIssueDate(inv.issueDate);
     setDueDate(inv.dueDate);
+    setSelectedClientId(inv.clientId ?? null);
+    setSaveClientToDir(false);
     setClientName(inv.clientSnapshot.name);
     setClientGstin(inv.clientSnapshot.gstin);
     setClientState(inv.clientSnapshot.stateCode || profile?.stateCode || "19");
@@ -284,6 +380,102 @@ export function InvoiceModule() {
     setSaveTplOpen(false);
     setTplSavedMsg(null);
     setEditorOpen(true);
+  };
+
+  const handleDuplicateInvoice = (inv: Invoice) => {
+    const prefix = profile?.invoicePrefix ?? "HSB-";
+    const nextNum = profile?.nextInvoiceNumber ?? 1001 + invoices.length;
+    const resolved = resolveInvoiceStyle(inv, profile, customTemplates);
+    const today = new Date().toISOString().slice(0, 10);
+    const due = new Date();
+    due.setDate(due.getDate() + 14);
+
+    setEditingInvoiceId(null);
+    setInvNumber(`${prefix}${nextNum}`);
+    setIssueDate(today);
+    setDueDate(due.toISOString().slice(0, 10));
+    setSelectedClientId(inv.clientId ?? null);
+    setSaveClientToDir(false);
+    setClientName(inv.clientSnapshot.name);
+    setClientGstin(inv.clientSnapshot.gstin);
+    setClientState(inv.clientSnapshot.stateCode || profile?.stateCode || "19");
+    setClientAddress(inv.clientSnapshot.address);
+    setClientPhone(inv.clientSnapshot.phone);
+    setGstEnabled(inv.gstEnabled);
+    setItems(
+      inv.items.length > 0
+        ? inv.items.map((item) => ({ ...item, id: crypto.randomUUID() }))
+        : [makeBlankLine()]
+    );
+    setNotes(inv.notes || "");
+    setSelectedTemplateId(inv.templateId || DEFAULT_INVOICE_TEMPLATE_ID);
+    setDraftStyle(resolved);
+    setEditorTab("details");
+    setSaveTplOpen(false);
+    setTplSavedMsg(null);
+    setEditorOpen(true);
+  };
+
+  const handleSelectSavedClient = (clientId: string) => {
+    if (!clientId) {
+      setSelectedClientId(null);
+      return;
+    }
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+    setSelectedClientId(client.id);
+    setSaveClientToDir(false);
+    setClientName(client.name);
+    setClientGstin(client.gstin);
+    setClientState(client.stateCode || profile?.stateCode || "19");
+    setClientAddress(client.address);
+    setClientPhone(client.phone);
+  };
+
+  const handleAddProductFromCatalog = (productId: string) => {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod) return;
+    const newItem: InvoiceLineItem = {
+      id: crypto.randomUUID(),
+      name: prod.name,
+      hsnSac: prod.hsnSac,
+      quantity: 1,
+      unitPrice: prod.unitPrice,
+      discountPercent: 0,
+      gstRate: prod.gstRate,
+    };
+    setItems((prev) => {
+      if (
+        prev.length === 1 &&
+        !prev[0].name.trim() &&
+        prev[0].unitPrice === 0
+      ) {
+        return [newItem];
+      }
+      return [...prev, newItem];
+    });
+  };
+
+  const openPaymentSheet = (inv: Invoice) => {
+    const remaining = Math.max(0, inv.grandTotal - (inv.paidAmount ?? 0));
+    setMarkPaidWalletId(wallets[0]?.id || "");
+    setPaymentMode("full");
+    setPartialAmount(remaining);
+    setMarkPaidTarget(inv);
+  };
+
+  const handleExportGstExcel = async () => {
+    if (filteredInvoices.length === 0) return;
+    setExcelBusy(true);
+    try {
+      await exportGstSalesRegisterExcel(
+        filteredInvoices,
+        profile,
+        monthFilter === "all" ? "All" : monthFilter
+      );
+    } finally {
+      setExcelBusy(false);
+    }
   };
 
   const applyTemplateChoice = (
@@ -405,12 +597,51 @@ export function InvoiceModule() {
     );
 
     const db = getLocalDb();
+    let resolvedClientId: string | null = selectedClientId;
+
+    if (saveClientToDir) {
+      const cleanName = clientName.trim();
+      const matched =
+        (resolvedClientId
+          ? clients.find((c) => c.id === resolvedClientId)
+          : undefined) ??
+        clients.find(
+          (c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+        );
+
+      if (matched) {
+        resolvedClientId = matched.id;
+        await db.clients.update(matched.id, {
+          name: cleanName,
+          gstin: clientGstin.trim().toUpperCase(),
+          stateCode: clientState,
+          stateName: getStateName(clientState),
+          address: clientAddress.trim(),
+          phone: clientPhone.trim(),
+          ...touchSyncMeta(),
+        });
+      } else {
+        const newClient: InvoiceClient = {
+          ...createSyncMeta(),
+          name: cleanName,
+          gstin: clientGstin.trim().toUpperCase(),
+          stateCode: clientState,
+          stateName: getStateName(clientState),
+          address: clientAddress.trim(),
+          phone: clientPhone.trim(),
+          email: "",
+        };
+        await db.clients.put(newClient);
+        resolvedClientId = newClient.id;
+      }
+    }
 
     if (editingInvoiceId) {
       await db.invoices.update(editingInvoiceId, {
         invoiceNumber: invNumber.trim() || "INV-001",
         issueDate,
         dueDate,
+        clientId: resolvedClientId,
         clientSnapshot: {
           name: clientName.trim(),
           gstin: clientGstin.trim().toUpperCase(),
@@ -437,7 +668,7 @@ export function InvoiceModule() {
         invoiceNumber: invNumber.trim() || "INV-001",
         issueDate,
         dueDate,
-        clientId: null,
+        clientId: resolvedClientId,
         clientSnapshot: {
           name: clientName.trim(),
           gstin: clientGstin.trim().toUpperCase(),
@@ -461,15 +692,19 @@ export function InvoiceModule() {
         styleSnapshot: { ...draftStyle },
       };
 
-      await db.transaction("rw", [db.invoices, db.businessProfiles], async () => {
-        await db.invoices.put(record);
-        if (profile) {
-          await db.businessProfiles.update(PROFILE_ID, {
-            nextInvoiceNumber: (profile.nextInvoiceNumber || 1001) + 1,
-            ...touchSyncMeta(),
-          });
+      await db.transaction(
+        "rw",
+        [db.invoices, db.businessProfiles],
+        async () => {
+          await db.invoices.put(record);
+          if (profile) {
+            await db.businessProfiles.update(PROFILE_ID, {
+              nextInvoiceNumber: (profile.nextInvoiceNumber || 1001) + 1,
+              ...touchSyncMeta(),
+            });
+          }
         }
-      });
+      );
     }
 
     setEditorOpen(false);
@@ -477,37 +712,50 @@ export function InvoiceModule() {
 
   const handleConfirmMarkPaid = async () => {
     if (!markPaidTarget) return;
+    const alreadyPaid = Math.min(
+      markPaidTarget.paidAmount ?? 0,
+      markPaidTarget.grandTotal
+    );
+    const remaining = Math.max(0, markPaidTarget.grandTotal - alreadyPaid);
+    const payNow =
+      paymentMode === "full"
+        ? remaining
+        : Math.min(Math.max(0, partialAmount), remaining);
+    if (payNow <= 0) return;
+
+    const nextPaid = alreadyPaid + payNow;
+    const nextStatus: InvoiceStatus =
+      nextPaid >= markPaidTarget.grandTotal ? "paid" : "partial";
     const db = getLocalDb();
-    const sourceRefId = `invoice-paid:${markPaidTarget.id}`;
+    const sourceRefId = `invoice-payment:${markPaidTarget.id}:${Date.now()}`;
 
-    await db.transaction("rw", [db.invoices, db.walletTransactions], async () => {
-      await db.invoices.update(markPaidTarget.id, {
-        status: "paid" as InvoiceStatus,
-        paidAmount: markPaidTarget.grandTotal,
-        linkedWalletId: markPaidWalletId || null,
-        ...touchSyncMeta(),
-      });
+    await db.transaction(
+      "rw",
+      [db.invoices, db.walletTransactions],
+      async () => {
+        await db.invoices.update(markPaidTarget.id, {
+          status: nextStatus,
+          paidAmount: nextPaid,
+          linkedWalletId:
+            markPaidWalletId || markPaidTarget.linkedWalletId || null,
+          ...touchSyncMeta(),
+        });
 
-      if (markPaidWalletId) {
-        const alreadyLogged = await db.walletTransactions
-          .where("sourceRefId")
-          .equals(sourceRefId)
-          .first();
-        if (!alreadyLogged) {
+        if (markPaidWalletId) {
           await db.walletTransactions.put({
             ...createSyncMeta(),
             walletId: markPaidWalletId,
             type: "income",
-            amount: markPaidTarget.grandTotal,
+            amount: payNow,
             category: "Business",
             paymentMode: "upi",
-            note: `Invoice ${markPaidTarget.invoiceNumber} — ${markPaidTarget.clientSnapshot.name}`,
+            note: `${nextStatus === "paid" ? "Invoice" : "Partial Payment"} ${markPaidTarget.invoiceNumber} — ${markPaidTarget.clientSnapshot.name}`,
             date: new Date().toISOString().slice(0, 10),
             sourceRefId,
           });
         }
       }
-    });
+    );
 
     setMarkPaidTarget(null);
   };
@@ -545,7 +793,7 @@ export function InvoiceModule() {
             Invoice Studio
           </h1>
           <p className="text-xs text-ink-muted">
-            12 Studio Templates · Custom Branding &amp; Logo · GST Auto-Engine · PDF, Word &amp; Print
+            12 Studio Templates · Clients &amp; Catalog · Partial Payments · GSTR-1 Excel
           </p>
         </div>
 
@@ -560,7 +808,7 @@ export function InvoiceModule() {
           </button>
           <button
             type="button"
-            onClick={openNewInvoice}
+            onClick={() => openNewInvoice()}
             className="min-h-[42px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="h-4 w-4" /> New Invoice
@@ -568,180 +816,361 @@ export function InvoiceModule() {
         </div>
       </div>
 
-      {/* Invoices List */}
-      {invoices.length === 0 ? (
-        <div className="rounded-2xl bg-surface border border-border p-8 text-center space-y-3">
-          <div className="mx-auto h-12 w-12 rounded-2xl bg-accent/15 text-accent flex items-center justify-center">
-            <FileText className="h-6 w-6" />
-          </div>
-          <h2 className="font-display text-lg font-bold text-ink">
-            Studio-Grade GST &amp; UPI Invoices
-          </h2>
-          <p className="text-xs text-ink-muted max-w-md mx-auto">
-            Upload your logo, pick from 12 built-in templates or save your own custom design, and export crisp PDF, Word (.docx), or 58mm/80mm thermal receipts offline.
-          </p>
-          <div className="flex justify-center gap-2">
+      {/* Sub-Tabs: Invoices | Clients | Catalog */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-surface border border-border p-1">
+        {(
+          [
+            {
+              id: "invoices",
+              label: `Invoices (${invoices.length})`,
+              icon: FileText,
+            },
+            {
+              id: "clients",
+              label: `Clients (${clients.length})`,
+              icon: Users,
+            },
+            {
+              id: "catalog",
+              label: `Catalog (${products.length})`,
+              icon: Package,
+            },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          return (
             <button
+              key={tab.id}
               type="button"
-              onClick={openProfileSheet}
-              className="min-h-[44px] px-4 rounded-xl bg-canvas border border-border text-xs font-semibold text-ink cursor-pointer"
+              onClick={() => setActiveSection(tab.id)}
+              className={cn(
+                "min-h-[40px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
+                activeSection === tab.id
+                  ? "bg-accent text-accent-fg"
+                  : "text-ink-muted hover:text-ink"
+              )}
             >
-              1. Setup Brand &amp; Logo
+              <Icon className="h-3.5 w-3.5" />
+              <span className="truncate">{tab.label}</span>
             </button>
-            <button
-              type="button"
-              onClick={openNewInvoice}
-              className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
-            >
-              2. Create Invoice
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {invoices.map((inv) => {
-            const isBusy = busyId === inv.id;
-            const tplLabel = getTemplateNameById(inv.templateId, customTemplates);
-            const accentHex =
-              inv.styleSnapshot?.primaryColor ?? "#0D9488";
+          );
+        })}
+      </div>
 
-            return (
-              <div
-                key={inv.id}
-                className="rounded-2xl bg-surface border border-border p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-accent">
-                        {inv.invoiceNumber}
-                      </span>
-                      <span
-                        className={cn(
-                          "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase",
-                          inv.status === "paid"
-                            ? "bg-income/15 text-income"
-                            : inv.status === "overdue"
-                              ? "bg-expense/15 text-expense"
-                              : "bg-pending/15 text-pending"
-                        )}
-                      >
-                        {inv.status}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-border text-[10px] font-medium text-ink-muted">
-                        <span
-                          style={{ backgroundColor: accentHex }}
-                          className="h-2 w-2 rounded-full"
-                        />
-                        {tplLabel}
-                      </span>
-                    </div>
-                    <h3 className="font-display text-sm font-bold text-ink mt-1">
-                      {inv.clientSnapshot.name}
-                    </h3>
-                    <p className="text-[11px] text-ink-muted">
-                      Issued {inv.issueDate} · {inv.items.length} item(s) ·{" "}
-                      {inv.gstEnabled ? "GST Enabled" : "Non-GST"}
-                    </p>
-                  </div>
+      {/* SECTION: CLIENTS DIRECTORY */}
+      {activeSection === "clients" && (
+        <ClientsDirectory
+          clients={clients}
+          defaultStateCode={profile?.stateCode ?? "19"}
+          onCreateInvoiceForClient={(client) => openNewInvoice(client)}
+        />
+      )}
 
-                  <div className="text-right">
-                    <PrivacyAmount
-                      paise={inv.grandTotal}
-                      className="text-lg font-bold text-ink block"
-                    />
-                    {inv.gstEnabled && (
-                      <span className="text-[10px] text-ink-muted">
-                        Tax:{" "}
-                        <PrivacyAmount
-                          paise={inv.cgstTotal + inv.sgstTotal + inv.igstTotal}
-                        />
-                      </span>
-                    )}
-                  </div>
+      {/* SECTION: PRODUCTS / SERVICES CATALOG */}
+      {activeSection === "catalog" && <ProductsCatalog products={products} />}
+
+      {/* SECTION: INVOICES LIST */}
+      {activeSection === "invoices" && (
+        <>
+          {invoices.length === 0 ? (
+            <div className="rounded-2xl bg-surface border border-border p-8 text-center space-y-3">
+              <div className="mx-auto h-12 w-12 rounded-2xl bg-accent/15 text-accent flex items-center justify-center">
+                <FileText className="h-6 w-6" />
+              </div>
+              <h2 className="font-display text-lg font-bold text-ink">
+                Studio-Grade GST &amp; UPI Invoices
+              </h2>
+              <p className="text-xs text-ink-muted max-w-md mx-auto">
+                Upload your logo, save recurring clients &amp; services, pick from 12 built-in templates, track partial payments, and export PDF, Word (.docx), or GSTR-1 Excel offline.
+              </p>
+              <div className="flex justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={openProfileSheet}
+                  className="min-h-[44px] px-4 rounded-xl bg-canvas border border-border text-xs font-semibold text-ink cursor-pointer"
+                >
+                  1. Setup Brand &amp; Logo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewInvoice()}
+                  className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
+                >
+                  2. Create Invoice
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {/* KPI Summary Strip */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-2xl bg-surface border border-border p-3">
+                  <p className="text-[11px] text-ink-muted">Total Billed</p>
+                  <PrivacyAmount
+                    paise={kpi.totalBilled}
+                    className="text-base sm:text-lg font-bold text-ink mt-0.5 block"
+                  />
                 </div>
-
-                {/* Export & Status Action Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewInvoice(inv)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5 text-accent" /> Preview
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void runInvoiceAction(inv, "pdf")}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-accent" /> PDF
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void runInvoiceAction(inv, "docx")}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <FileCode2 className="h-3.5 w-3.5 text-accent" /> Word
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void runInvoiceAction(inv, "a4")}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <Printer className="h-3.5 w-3.5" /> A4
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void runInvoiceAction(inv, "80mm")}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink cursor-pointer"
-                    >
-                      80mm
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditInvoice(inv)}
-                      aria-label="Edit invoice"
-                      className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </button>
-                    {inv.status !== "paid" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMarkPaidWalletId(wallets[0]?.id || "");
-                          setMarkPaidTarget(inv);
-                        }}
-                        className="min-h-[34px] px-3 rounded-lg bg-income text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Mark Paid
-                      </button>
+                <div className="rounded-2xl bg-surface border border-border p-3">
+                  <p className="text-[11px] text-ink-muted">Collected</p>
+                  <PrivacyAmount
+                    paise={kpi.totalCollected}
+                    className="text-base sm:text-lg font-bold text-income mt-0.5 block"
+                  />
+                </div>
+                <div className="rounded-2xl bg-surface border border-border p-3">
+                  <p className="text-[11px] text-ink-muted">Balance Due</p>
+                  <PrivacyAmount
+                    paise={kpi.balanceDue}
+                    className={cn(
+                      "text-base sm:text-lg font-bold mt-0.5 block",
+                      kpi.balanceDue > 0 ? "text-pending" : "text-ink-muted"
                     )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void softDeleteRecord(getLocalDb().invoices, inv.id)
-                      }
-                      aria-label="Delete invoice"
-                      className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  />
                 </div>
               </div>
-            );
-          })}
-        </div>
+
+              {/* Search, Status Filter, Month Filter & GSTR-1 Excel Export */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="h-3.5 w-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={invoiceSearch}
+                    onChange={(e) => setInvoiceSearch(e.target.value)}
+                    placeholder="Search invoice #, client, GSTIN..."
+                    className="w-full min-h-[38px] rounded-xl bg-surface border border-border pl-8 pr-3 text-xs text-ink"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 rounded-xl bg-surface border border-border p-0.5">
+                  {(["all", "unpaid", "paid"] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={cn(
+                        "min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold capitalize cursor-pointer transition-colors",
+                        statusFilter === st
+                          ? "bg-accent text-accent-fg"
+                          : "text-ink-muted hover:text-ink"
+                      )}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  value={monthFilter}
+                  onChange={(e) => setMonthFilter(e.target.value)}
+                  className="min-h-[38px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
+                >
+                  <option value="all">All Months</option>
+                  {availableMonths.map((ym) => (
+                    <option key={ym} value={ym}>
+                      {ym}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  disabled={excelBusy || filteredInvoices.length === 0}
+                  onClick={() => void handleExportGstExcel()}
+                  className="min-h-[38px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent/50 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-income" />
+                  {excelBusy ? "Exporting..." : "GSTR-1 Excel"}
+                </button>
+              </div>
+
+              {filteredInvoices.length === 0 ? (
+                <div className="rounded-2xl bg-surface border border-border p-6 text-center text-xs text-ink-muted">
+                  No invoices match the current filters.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredInvoices.map((inv) => {
+                    const isBusy = busyId === inv.id;
+                    const tplLabel = getTemplateNameById(
+                      inv.templateId,
+                      customTemplates
+                    );
+                    const accentHex =
+                      inv.styleSnapshot?.primaryColor ?? "#0D9488";
+                    const paid = Math.min(inv.paidAmount ?? 0, inv.grandTotal);
+                    const balanceDue = Math.max(0, inv.grandTotal - paid);
+
+                    return (
+                      <div
+                        key={inv.id}
+                        className="rounded-2xl bg-surface border border-border p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-accent">
+                                {inv.invoiceNumber}
+                              </span>
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase",
+                                  inv.status === "paid"
+                                    ? "bg-income/15 text-income"
+                                    : inv.status === "partial"
+                                      ? "bg-warning/15 text-warning"
+                                      : inv.status === "overdue"
+                                        ? "bg-expense/15 text-expense"
+                                        : "bg-pending/15 text-pending"
+                                )}
+                              >
+                                {inv.status}
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-border text-[10px] font-medium text-ink-muted">
+                                <span
+                                  style={{ backgroundColor: accentHex }}
+                                  className="h-2 w-2 rounded-full"
+                                />
+                                {tplLabel}
+                              </span>
+                            </div>
+                            <h3 className="font-display text-sm font-bold text-ink mt-1">
+                              {inv.clientSnapshot.name}
+                            </h3>
+                            <p className="text-[11px] text-ink-muted">
+                              Issued {inv.issueDate} · {inv.items.length}{" "}
+                              item(s) ·{" "}
+                              {inv.gstEnabled ? "GST Enabled" : "Non-GST"}
+                            </p>
+                          </div>
+
+                          <div className="text-right">
+                            <PrivacyAmount
+                              paise={inv.grandTotal}
+                              className="text-lg font-bold text-ink block"
+                            />
+                            {paid > 0 && balanceDue > 0 && (
+                              <span className="text-[10px] font-semibold text-warning block">
+                                Paid <PrivacyAmount paise={paid} /> · Due{" "}
+                                <PrivacyAmount paise={balanceDue} />
+                              </span>
+                            )}
+                            {inv.gstEnabled && (
+                              <span className="text-[10px] text-ink-muted">
+                                Tax:{" "}
+                                <PrivacyAmount
+                                  paise={
+                                    inv.cgstTotal +
+                                    inv.sgstTotal +
+                                    inv.igstTotal
+                                  }
+                                />
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Export & Status Action Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewInvoice(inv)}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-accent" />{" "}
+                              Preview
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void runInvoiceAction(inv, "pdf")}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
+                            >
+                              <FileText className="h-3.5 w-3.5 text-accent" />{" "}
+                              PDF
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void runInvoiceAction(inv, "docx")}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
+                            >
+                              <FileCode2 className="h-3.5 w-3.5 text-accent" />{" "}
+                              Word
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void runInvoiceAction(inv, "a4")}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
+                            >
+                              <Printer className="h-3.5 w-3.5" /> A4
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void runInvoiceAction(inv, "80mm")}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink cursor-pointer"
+                            >
+                              80mm
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateInvoice(inv)}
+                              aria-label="Duplicate invoice"
+                              title="Duplicate invoice"
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="h-3.5 w-3.5" /> Duplicate
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditInvoice(inv)}
+                              aria-label="Edit invoice"
+                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </button>
+                            {inv.status !== "paid" && (
+                              <button
+                                type="button"
+                                onClick={() => openPaymentSheet(inv)}
+                                className="min-h-[34px] px-3 rounded-lg bg-income text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                {inv.status === "partial"
+                                  ? "Add Payment"
+                                  : "Record Payment"}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void softDeleteRecord(
+                                  getLocalDb().invoices,
+                                  inv.id
+                                )
+                              }
+                              aria-label="Delete invoice"
+                              className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {/* Business Profile, Logo & Signature Sheet */}
@@ -960,12 +1389,35 @@ export function InvoiceModule() {
                 />
               </div>
 
+              {/* Saved Client Quick-Fill */}
+              {clients.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-accent shrink-0" />
+                  <select
+                    value={selectedClientId ?? ""}
+                    onChange={(e) => handleSelectSavedClient(e.target.value)}
+                    className="flex-1 min-h-[40px] rounded-xl bg-canvas border border-border px-2.5 text-xs text-ink"
+                  >
+                    <option value="">Load saved client...</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.gstin ? ` · ${c.gstin}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="text"
                   required
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  onChange={(e) => {
+                    setClientName(e.target.value);
+                    if (selectedClientId) setSelectedClientId(null);
+                  }}
                   placeholder="Client / Customer Name"
                   className="min-h-[42px] rounded-xl bg-canvas border border-border px-3 text-xs text-ink"
                 />
@@ -1017,21 +1469,50 @@ export function InvoiceModule() {
                 />
               </div>
 
+              <label className="flex items-center gap-2 text-[11px] font-medium text-ink-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={saveClientToDir}
+                  onChange={(e) => setSaveClientToDir(e.target.checked)}
+                />
+                Save / update this client in Clients Directory
+              </label>
+
               {/* Line Items */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-ink">
                     Line Items
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setItems((prev) => [...prev, makeBlankLine()])
-                    }
-                    className="text-xs font-semibold text-accent flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add Row
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {products.length > 0 && (
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleAddProductFromCatalog(e.target.value);
+                          }
+                        }}
+                        className="min-h-[32px] max-w-[190px] rounded-lg bg-canvas border border-border px-2 text-[11px] font-semibold text-accent cursor-pointer"
+                      >
+                        <option value="">+ From Catalog</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.gstRate}%)
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setItems((prev) => [...prev, makeBlankLine()])
+                      }
+                      className="text-xs font-semibold text-accent flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Row
+                    </button>
+                  </div>
                 </div>
 
                 {items.map((line) => (
@@ -1730,56 +2211,145 @@ export function InvoiceModule() {
         )}
       </BottomSheet>
 
-      {/* Mark Paid -> Wallet Bridge Sheet */}
+      {/* Record Payment (Full or Partial) -> Wallet Bridge Sheet */}
       <BottomSheet
         open={Boolean(markPaidTarget)}
         onClose={() => setMarkPaidTarget(null)}
-        title="Mark Invoice Paid"
+        title="Record Invoice Payment"
         description={
           markPaidTarget
             ? `${markPaidTarget.invoiceNumber} · ${markPaidTarget.clientSnapshot.name}`
             : undefined
         }
       >
-        {markPaidTarget && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-canvas border border-border p-3.5 text-center">
-              <p className="text-xs text-ink-muted">Invoice Amount</p>
-              <PrivacyAmount
-                paise={markPaidTarget.grandTotal}
-                className="text-xl font-bold text-income mt-0.5"
-              />
-            </div>
+        {markPaidTarget && (() => {
+          const alreadyPaid = Math.min(
+            markPaidTarget.paidAmount ?? 0,
+            markPaidTarget.grandTotal
+          );
+          const remaining = Math.max(0, markPaidTarget.grandTotal - alreadyPaid);
+          const effectivePay =
+            paymentMode === "full"
+              ? remaining
+              : Math.min(Math.max(0, partialAmount), remaining);
 
-            {wallets.length > 0 && (
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-ink-muted">
-                  Auto-log Income into Wallet
-                </span>
-                <select
-                  value={markPaidWalletId}
-                  onChange={(e) => setMarkPaidWalletId(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
+          return (
+            <div className="space-y-4">
+              <div className="rounded-xl bg-canvas border border-border p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-ink-muted">
+                  <span>Invoice Total</span>
+                  <PrivacyAmount paise={markPaidTarget.grandTotal} />
+                </div>
+                {alreadyPaid > 0 && (
+                  <div className="flex items-center justify-between text-xs text-income">
+                    <span>Already Paid</span>
+                    <PrivacyAmount paise={alreadyPaid} />
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-sm font-bold text-ink pt-1.5 border-t border-border">
+                  <span>Balance Due</span>
+                  <PrivacyAmount paise={remaining} className="text-accent" />
+                </div>
+              </div>
+
+              {/* Full vs Partial Toggle */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-canvas border border-border p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode("full");
+                    setPartialAmount(remaining);
+                  }}
+                  className={cn(
+                    "min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                    paymentMode === "full"
+                      ? "bg-income text-white"
+                      : "text-ink-muted hover:text-ink"
+                  )}
                 >
-                  <option value="">Don&apos;t log to Wallet</option>
-                  {wallets.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      Credit Wallet: {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+                  Full Balance
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode("partial");
+                    if (partialAmount <= 0 || partialAmount >= remaining) {
+                      setPartialAmount(Math.round(remaining / 2));
+                    }
+                  }}
+                  className={cn(
+                    "min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                    paymentMode === "partial"
+                      ? "bg-accent text-white"
+                      : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  Partial Payment
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => void handleConfirmMarkPaid()}
-              className="w-full min-h-[48px] rounded-2xl bg-income text-white font-display text-sm font-semibold cursor-pointer"
-            >
-              Confirm Paid
-            </button>
-          </div>
-        )}
+              {paymentMode === "partial" && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-ink-muted">
+                      Amount Received Now
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {[25, 50].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            setPartialAmount(Math.round((remaining * pct) / 100))
+                          }
+                          className="px-2 py-0.5 rounded-md bg-canvas border border-border text-[10px] font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <MoneyInput
+                    valuePaise={partialAmount}
+                    onChangePaise={setPartialAmount}
+                    placeholder="Enter partial amount"
+                  />
+                </div>
+              )}
+
+              {wallets.length > 0 && (
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-ink-muted">
+                    Auto-log Income into Wallet
+                  </span>
+                  <select
+                    value={markPaidWalletId}
+                    onChange={(e) => setMarkPaidWalletId(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
+                  >
+                    <option value="">Don&apos;t log to Wallet</option>
+                    {wallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        Credit Wallet: {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <button
+                type="button"
+                disabled={effectivePay <= 0}
+                onClick={() => void handleConfirmMarkPaid()}
+                className="w-full min-h-[48px] rounded-2xl bg-income text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40"
+              >
+                {paymentMode === "full" || effectivePay >= remaining
+                  ? "Confirm Full Payment"
+                  : "Record Partial Payment"}
+              </button>
+            </div>
+          );
+        })()}
       </BottomSheet>
     </section>
   );

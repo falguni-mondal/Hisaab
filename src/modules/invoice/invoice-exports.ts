@@ -2,7 +2,7 @@
 
 import React from "react";
 import { exportFile } from "@/lib/export-file";
-import { amountToIndianWords, formatCurrency } from "@/lib/money";
+import { amountToIndianWords, formatCurrency, paiseToRupees } from "@/lib/money";
 import {
   buildUpiPaymentUri,
   computeInvoiceTotals,
@@ -929,4 +929,164 @@ export async function printInvoice(
   if (!win) return;
   win.document.write(html);
   win.document.close();
+}
+
+/**
+ * Exports a GSTR-1 ready Sales Register (.xlsx) with live Excel =SUM() formulas
+ * covering Taxable Value, CGST, SGST, IGST, Total Tax, Grand Total, Paid, and Balance Due.
+ */
+export async function exportGstSalesRegisterExcel(
+  invoices: readonly Invoice[],
+  profile: BusinessProfile | null,
+  monthLabel = "All"
+): Promise<void> {
+  const { default: writeExcelFile } = await import(
+    "write-excel-file/universal-single-thread"
+  );
+
+  const sorted = [...invoices].sort((a, b) =>
+    a.issueDate.localeCompare(b.issueDate)
+  );
+
+  const headerRow = [
+    "Invoice #",
+    "Issue Date",
+    "Due Date",
+    "Client Name",
+    "Client GSTIN",
+    "Place of Supply",
+    "Supply Type",
+    "Status",
+    "Taxable Value (₹)",
+    "CGST (₹)",
+    "SGST (₹)",
+    "IGST (₹)",
+    "Total Tax (₹)",
+    "Grand Total (₹)",
+    "Paid (₹)",
+    "Balance Due (₹)",
+  ].map((value) => ({
+    value,
+    fontWeight: "bold" as const,
+    backgroundColor: "#132238",
+    color: "#FFFFFF",
+  }));
+
+  const dataRows = sorted.map((inv) => {
+    const totalTax = inv.cgstTotal + inv.sgstTotal + inv.igstTotal;
+    const paid = Math.min(inv.paidAmount ?? 0, inv.grandTotal);
+    const balance = Math.max(0, inv.grandTotal - paid);
+    const supplyType = !inv.gstEnabled
+      ? "Non-GST"
+      : inv.clientSnapshot.gstin.trim()
+        ? "B2B"
+        : "B2C";
+    const placeOfSupply = inv.clientSnapshot.stateCode
+      ? `${inv.clientSnapshot.stateCode} - ${inv.clientSnapshot.stateName}`
+      : inv.clientSnapshot.stateName || "—";
+
+    return [
+      { type: String, value: inv.invoiceNumber },
+      { type: String, value: inv.issueDate },
+      { type: String, value: inv.dueDate },
+      { type: String, value: inv.clientSnapshot.name },
+      { type: String, value: inv.clientSnapshot.gstin || "—" },
+      { type: String, value: placeOfSupply },
+      { type: String, value: supplyType },
+      { type: String, value: inv.status.toUpperCase() },
+      { type: Number, value: paiseToRupees(inv.subtotal), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(inv.cgstTotal), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(inv.sgstTotal), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(inv.igstTotal), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(totalTax), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(inv.grandTotal), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(paid), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(balance), format: "#,##0.00" },
+    ];
+  });
+
+  const lastRow = sorted.length + 1;
+  const sumCell = (col: string) => ({
+    type: "Formula" as const,
+    value: `SUM(${col}2:${col}${lastRow})`,
+    fontWeight: "bold" as const,
+    format: "#,##0.00",
+    backgroundColor: "#F1F5F9",
+  });
+
+  const totalRow =
+    sorted.length > 0
+      ? [
+          {
+            type: String,
+            value: `TOTAL (${sorted.length})`,
+            fontWeight: "bold" as const,
+            backgroundColor: "#F1F5F9",
+          },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          { type: String, value: "", backgroundColor: "#F1F5F9" },
+          sumCell("I"),
+          sumCell("J"),
+          sumCell("K"),
+          sumCell("L"),
+          sumCell("M"),
+          sumCell("N"),
+          sumCell("O"),
+          sumCell("P"),
+        ]
+      : [];
+
+  const rows = [
+    headerRow,
+    ...dataRows,
+    ...(totalRow.length ? [totalRow] : []),
+  ];
+
+  const columns = [
+    { width: 15 },
+    { width: 13 },
+    { width: 13 },
+    { width: 24 },
+    { width: 18 },
+    { width: 22 },
+    { width: 11 },
+    { width: 11 },
+    { width: 17 },
+    { width: 13 },
+    { width: 13 },
+    { width: 13 },
+    { width: 14 },
+    { width: 17 },
+    { width: 14 },
+    { width: 16 },
+  ];
+
+  const blob = await writeExcelFile([
+    {
+      sheet: "GSTR1_Sales",
+      data: rows as never,
+      stickyRowsCount: 1,
+      columns,
+    },
+  ]).toBlob();
+
+  const safeBiz = (profile?.businessName || "Hisaab")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32) || "Hisaab";
+  const safePeriod = monthLabel.replace(/[^a-zA-Z0-9_-]+/g, "-");
+
+  await exportFile({
+    blob,
+    filename: `${safeBiz}-GSTR1-Sales-${safePeriod}.xlsx`,
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    title: `GSTR-1 Sales Register (${monthLabel})`,
+  });
 }
