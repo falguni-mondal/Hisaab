@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 interface HisaabLogoProps {
@@ -13,6 +14,8 @@ export function HisaabLogo({
   showWordmark = true,
   className,
 }: HisaabLogoProps) {
+  const gradientId = useId();
+
   return (
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
       <svg
@@ -25,7 +28,7 @@ export function HisaabLogo({
       >
         <defs>
           <linearGradient
-            id="hisaab-mark-bg"
+            id={gradientId}
             x1="64"
             y1="32"
             x2="448"
@@ -36,7 +39,7 @@ export function HisaabLogo({
             <stop offset="100%" stopColor="#074540" />
           </linearGradient>
         </defs>
-        <rect width="512" height="512" rx="112" fill="url(#hisaab-mark-bg)" />
+        <rect width="512" height="512" rx="112" fill={`url(#${gradientId})`} />
         <rect
           x="12"
           y="12"
