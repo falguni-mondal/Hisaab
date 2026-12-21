@@ -203,6 +203,9 @@ export interface ChandaBook extends SyncableEntity {
   defaultFee: Paise;
   linkedEventExpenses: Paise;
   publicShareId?: string | null;
+  /** Logical per-book column visibility (defaults by bookType when undefined). */
+  showSerialNo?: boolean;
+  showDate?: boolean;
 }
 
 export interface ChandaEntry extends SyncableEntity {

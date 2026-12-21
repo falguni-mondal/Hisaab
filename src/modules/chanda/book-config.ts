@@ -19,6 +19,8 @@ export interface BookTypeMeta {
   refLabel: string;
   receiptPrefix: string;
   namePlaceholder: string;
+  defaultShowSerialNo: boolean;
+  defaultShowDate: boolean;
 }
 
 export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
@@ -34,6 +36,8 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     refLabel: "Receipt #",
     receiptPrefix: "CH",
     namePlaceholder: "e.g. Subrata Banerjee",
+    defaultShowSerialNo: true,
+    defaultShowDate: true,
   },
   shopping: {
     type: "shopping",
@@ -47,6 +51,8 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     refLabel: "Bill #",
     receiptPrefix: "SH",
     namePlaceholder: "e.g. Pandal Lights & Sound",
+    defaultShowSerialNo: true,
+    defaultShowDate: false,
   },
   event_budget: {
     type: "event_budget",
@@ -60,6 +66,8 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     refLabel: "Voucher #",
     receiptPrefix: "EV",
     namePlaceholder: "e.g. Catering Advance",
+    defaultShowSerialNo: true,
+    defaultShowDate: true,
   },
   society_maintenance: {
     type: "society_maintenance",
@@ -73,6 +81,8 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     refLabel: "Receipt #",
     receiptPrefix: "SM",
     namePlaceholder: "e.g. Flat 3B · R. Chatterjee",
+    defaultShowSerialNo: false,
+    defaultShowDate: true,
   },
   custom: {
     type: "custom",
@@ -86,10 +96,39 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     refLabel: "Ref #",
     receiptPrefix: "BK",
     namePlaceholder: "e.g. Entry title",
+    defaultShowSerialNo: true,
+    defaultShowDate: true,
   },
 };
 
 export const BOOK_TYPES_LIST: BookTypeMeta[] = Object.values(BOOK_TYPE_CONFIG);
+
+export interface ResolvedBookColumns {
+  showSerialNo: boolean;
+  showDate: boolean;
+}
+
+/**
+ * Resolves effective Auto-Serial (#) and Auto-Date column visibility for a book,
+ * falling back cleanly to book-type-aware defaults for older records.
+ */
+export function resolveBookColumns(
+  book: Pick<ChandaBook, "bookType" | "showSerialNo" | "showDate">
+): ResolvedBookColumns {
+  const defaults = BOOK_TYPE_CONFIG[book.bookType];
+  return {
+    showSerialNo: book.showSerialNo ?? defaults.defaultShowSerialNo,
+    showDate: book.showDate ?? defaults.defaultShowDate,
+  };
+}
+
+/** Checks whether serial numbers have gaps, duplicates, or non-sequential order. */
+export function hasSerialGaps(entries: readonly ChandaEntry[]): boolean {
+  for (let i = 0; i < entries.length; i += 1) {
+    if (entries[i].serialNo !== i + 1) return true;
+  }
+  return false;
+}
 
 export type EntryPaymentStatus = "paid" | "partial" | "unpaid" | "overpaid";
 
@@ -129,7 +168,9 @@ export interface BookSummaryStats {
   barPct: number;
 }
 
-export function computeBookSummary(entries: readonly ChandaEntry[]): BookSummaryStats {
+export function computeBookSummary(
+  entries: readonly ChandaEntry[]
+): BookSummaryStats {
   const totalEntries = entries.length;
   let paidCount = 0;
   let partialCount = 0;
@@ -216,6 +257,7 @@ export function buildChandaWhatsAppUrl(params: {
 }): string {
   const { book, entry, lang, locale } = params;
   const meta = BOOK_TYPE_CONFIG[book.bookType];
+  const { showDate } = resolveBookColumns(book);
   const paidStr = formatCurrency(entry.paidAmount, { locale });
   const targetStr = formatCurrency(entry.payToAmount, { locale });
   const duePaise = getEntryDue(entry);
@@ -224,39 +266,43 @@ export function buildChandaWhatsAppUrl(params: {
   const receipt = entry.receiptNo || `#${entry.serialNo}`;
   const collector = entry.collectorName || "Committee";
 
-  let message = "";
+  let lines: string[] = [];
 
   if (lang === "bn") {
-    message = [
+    lines = [
       `🧾 *ডিজিটাল রসিদ — ${book.title} (${book.year})*`,
       `রসিদ নং: ${receipt}`,
-      `তারিখ: ${entry.date}`,
+      ...(showDate && entry.date ? [`তারিখ: ${entry.date}`] : []),
       `নাম: *${entry.name}*`,
       `প্রদত্ত (${meta.paidLabel}): *${paidStr}*`,
       `(${words})`,
-      duePaise > 0 ? `বাকি (${meta.dueLabel}): ${dueStr} (মোট ${targetStr})` : `অবস্থা: সম্পূর্ণ পরিশোধিত ✅`,
+      duePaise > 0
+        ? `বাকি (${meta.dueLabel}): ${dueStr} (মোট ${targetStr})`
+        : `অবস্থা: সম্পূর্ণ পরিশোধিত ✅`,
       `মাধ্যম: ${entry.paymentMode.toUpperCase()}`,
       `সংগ্রহকারী: ${collector}`,
       `ধন্যবাদ! 🙏`,
-    ].join("\n");
+    ];
   } else if (lang === "hi") {
-    message = [
+    lines = [
       `🧾 *डिजिटल रसीद — ${book.title} (${book.year})*`,
       `रसीद क्र.: ${receipt}`,
-      `तारीख: ${entry.date}`,
+      ...(showDate && entry.date ? [`तारीख: ${entry.date}`] : []),
       `नाम: *${entry.name}*`,
       `प्राप्त राशि: *${paidStr}*`,
       `(${words})`,
-      duePaise > 0 ? `शेष राशि: ${dueStr} (कुल ${targetStr})` : `स्थिति: पूर्ण भुगतान ✅`,
+      duePaise > 0
+        ? `शेष राशि: ${dueStr} (कुल ${targetStr})`
+        : `स्थिति: पूर्ण भुगतान ✅`,
       `माध्यम: ${entry.paymentMode.toUpperCase()}`,
       `संग्रहकर्ता: ${collector}`,
       `धन्यवाद! 🙏`,
-    ].join("\n");
+    ];
   } else {
-    message = [
+    lines = [
       `🧾 *Digital Receipt — ${book.title} (${book.year})*`,
       `${meta.refLabel}: ${receipt}`,
-      `Date: ${entry.date}`,
+      ...(showDate && entry.date ? [`Date: ${entry.date}`] : []),
       `${meta.entryLabel}: *${entry.name}*`,
       `${meta.paidLabel}: *${paidStr}*`,
       `(${words})`,
@@ -266,10 +312,12 @@ export function buildChandaWhatsAppUrl(params: {
       `Mode: ${entry.paymentMode.toUpperCase()}`,
       `Collector: ${collector}`,
       `Thank you! 🙏`,
-    ].join("\n");
+    ];
   }
 
   const phone = sanitizeWhatsAppPhone(entry.phone);
-  const encoded = encodeURIComponent(message);
-  return phone ? `https://wa.me/${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  const encoded = encodeURIComponent(lines.join("\n"));
+  return phone
+    ? `https://wa.me/${phone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
 }

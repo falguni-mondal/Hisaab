@@ -4,6 +4,7 @@ import {
   BOOK_TYPE_CONFIG,
   computeBookSummary,
   getEntryDue,
+  resolveBookColumns,
 } from "@/modules/chanda/book-config";
 import type { ChandaBook, ChandaEntry, NumberingLocale } from "@/types/hisaab";
 
@@ -13,6 +14,68 @@ function safeFilename(raw: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 48);
+}
+
+function escapeCsvCell(val: string | number): string {
+  const str = String(val);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/** Exports the active Chanda/Multi-Purpose book to RFC-4180 UTF-8 CSV (synced with column toggles). */
+export async function exportChandaCsv(
+  book: ChandaBook,
+  entries: readonly ChandaEntry[]
+): Promise<void> {
+  const meta = BOOK_TYPE_CONFIG[book.bookType];
+  const { showSerialNo, showDate } = resolveBookColumns(book);
+
+  const headers: string[] = [
+    ...(showSerialNo ? ["S.No"] : []),
+    meta.entryLabel,
+    "Phone",
+    `${meta.targetLabel} (INR)`,
+    `${meta.paidLabel} (INR)`,
+    `${meta.dueLabel} (INR)`,
+    meta.refLabel,
+    "Mode",
+    ...(showDate ? ["Date"] : []),
+    "Collector",
+    "Note",
+  ];
+
+  const lines: string[] = [headers.map(escapeCsvCell).join(",")];
+
+  for (let idx = 0; idx < entries.length; idx += 1) {
+    const e = entries[idx];
+    const row: (string | number)[] = [
+      ...(showSerialNo ? [e.serialNo || idx + 1] : []),
+      e.name,
+      e.phone ?? "",
+      paiseToRupees(e.payToAmount).toFixed(2),
+      paiseToRupees(e.paidAmount).toFixed(2),
+      paiseToRupees(getEntryDue(e)).toFixed(2),
+      e.receiptNo || "",
+      e.paymentMode.toUpperCase(),
+      ...(showDate ? [e.date] : []),
+      e.collectorName || "",
+      e.note || "",
+    ];
+    lines.push(row.map(escapeCsvCell).join(","));
+  }
+
+  // UTF-8 BOM ensures Excel on Windows displays Hindi/Bengali characters cleanly
+  const csvContent = `\uFEFF${lines.join("\r\n")}`;
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
+
+  await exportFile({
+    blob,
+    filename: `${safeFilename(book.title)}-${book.year}.csv`,
+    mimeType: "text/csv;charset=utf-8",
+    title: `${book.title} (${book.year}) CSV`,
+  });
 }
 
 /** Exports the active Chanda/Multi-Purpose book to a styled `.xlsx` with live `=SUM(...)` formulas. */
@@ -25,22 +88,30 @@ export async function exportChandaExcel(
   );
 
   const meta = BOOK_TYPE_CONFIG[book.bookType];
+  const { showSerialNo, showDate } = resolveBookColumns(book);
+
+  const headerStyle = {
+    fontWeight: "bold",
+    backgroundColor: "#132238",
+    color: "#FFFFFF",
+  } as const;
+
   const headerRow = [
-    { value: "S.No", fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: meta.entryLabel, fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: "Phone", fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: `${meta.targetLabel} (₹)`, fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: `${meta.paidLabel} (₹)`, fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: `${meta.dueLabel} (₹)`, fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: meta.refLabel, fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: "Mode", fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: "Date", fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: "Collector", fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
-    { value: "Note", fontWeight: "bold", backgroundColor: "#132238", color: "#FFFFFF" },
+    ...(showSerialNo ? [{ value: "S.No", ...headerStyle }] : []),
+    { value: meta.entryLabel, ...headerStyle },
+    { value: "Phone", ...headerStyle },
+    { value: `${meta.targetLabel} (₹)`, ...headerStyle },
+    { value: `${meta.paidLabel} (₹)`, ...headerStyle },
+    { value: `${meta.dueLabel} (₹)`, ...headerStyle },
+    { value: meta.refLabel, ...headerStyle },
+    { value: "Mode", ...headerStyle },
+    ...(showDate ? [{ value: "Date", ...headerStyle }] : []),
+    { value: "Collector", ...headerStyle },
+    { value: "Note", ...headerStyle },
   ];
 
   const dataRows = entries.map((e, idx) => [
-    { type: Number, value: e.serialNo || idx + 1 },
+    ...(showSerialNo ? [{ type: Number, value: e.serialNo || idx + 1 }] : []),
     { type: String, value: e.name },
     { type: String, value: e.phone ?? "" },
     { type: Number, value: paiseToRupees(e.payToAmount), format: "#,##0.00" },
@@ -48,67 +119,78 @@ export async function exportChandaExcel(
     { type: Number, value: paiseToRupees(getEntryDue(e)), format: "#,##0.00" },
     { type: String, value: e.receiptNo || "" },
     { type: String, value: e.paymentMode.toUpperCase() },
-    { type: String, value: e.date },
+    ...(showDate ? [{ type: String, value: e.date }] : []),
     { type: String, value: e.collectorName || "" },
     { type: String, value: e.note || "" },
   ]);
+
+  // Dynamically compute formula column letters so =SUM(...) stays exact whether S.No is shown or hidden
+  const targetCol = showSerialNo ? "D" : "C";
+  const paidCol = showSerialNo ? "E" : "D";
+  const dueCol = showSerialNo ? "F" : "E";
 
   const lastDataRow = entries.length + 1;
   const totalRow =
     entries.length > 0
       ? [
-          { value: "" },
+          ...(showSerialNo ? [{ value: "", backgroundColor: "#F1F5F9" }] : []),
           { value: "TOTAL", fontWeight: "bold", backgroundColor: "#F1F5F9" },
           { value: "", backgroundColor: "#F1F5F9" },
           {
             type: "Formula",
-            value: `SUM(D2:D${lastDataRow})`,
+            value: `SUM(${targetCol}2:${targetCol}${lastDataRow})`,
             fontWeight: "bold",
             format: "#,##0.00",
             backgroundColor: "#F1F5F9",
           },
           {
             type: "Formula",
-            value: `SUM(E2:E${lastDataRow})`,
+            value: `SUM(${paidCol}2:${paidCol}${lastDataRow})`,
             fontWeight: "bold",
             format: "#,##0.00",
             backgroundColor: "#F1F5F9",
           },
           {
             type: "Formula",
-            value: `SUM(F2:F${lastDataRow})`,
+            value: `SUM(${dueCol}2:${dueCol}${lastDataRow})`,
             fontWeight: "bold",
             format: "#,##0.00",
             backgroundColor: "#F1F5F9",
           },
           { value: "", backgroundColor: "#F1F5F9" },
           { value: "", backgroundColor: "#F1F5F9" },
-          { value: "", backgroundColor: "#F1F5F9" },
+          ...(showDate ? [{ value: "", backgroundColor: "#F1F5F9" }] : []),
           { value: "", backgroundColor: "#F1F5F9" },
           { value: "", backgroundColor: "#F1F5F9" },
         ]
       : [];
 
-  const rows = [headerRow, ...dataRows, ...(totalRow.length ? [totalRow] : [])];
+  const rows = [
+    headerRow,
+    ...dataRows,
+    ...(totalRow.length ? [totalRow] : []),
+  ];
+
+  const columns = [
+    ...(showSerialNo ? [{ width: 7 }] : []),
+    { width: 26 },
+    { width: 15 },
+    { width: 15 },
+    { width: 15 },
+    { width: 15 },
+    { width: 16 },
+    { width: 10 },
+    ...(showDate ? [{ width: 13 }] : []),
+    { width: 18 },
+    { width: 24 },
+  ];
 
   const blob = await writeExcelFile([
     {
       sheet: meta.shortLabel.slice(0, 31),
       data: rows as never,
       stickyRowsCount: 1,
-      columns: [
-        { width: 7 },
-        { width: 26 },
-        { width: 15 },
-        { width: 15 },
-        { width: 15 },
-        { width: 15 },
-        { width: 16 },
-        { width: 10 },
-        { width: 13 },
-        { width: 18 },
-        { width: 24 },
-      ],
+      columns,
     },
   ]).toBlob();
 
@@ -121,7 +203,7 @@ export async function exportChandaExcel(
   });
 }
 
-/** Exports the active book to a clean printable vector PDF report. */
+/** Exports the active book to a clean printable vector PDF report (synced with column toggles). */
 export async function exportChandaPdf(
   book: ChandaBook,
   entries: readonly ChandaEntry[],
@@ -133,7 +215,11 @@ export async function exportChandaPdf(
   );
 
   const meta = BOOK_TYPE_CONFIG[book.bookType];
+  const { showSerialNo, showDate } = resolveBookColumns(book);
   const summary = computeBookSummary(entries);
+
+  // Redistribute hidden column widths to Name so the PDF table stays 100% aligned
+  const nameWidthPct = 26 + (showSerialNo ? 0 : 6) + (showDate ? 0 : 12);
 
   const styles = StyleSheet.create({
     page: { padding: 28, fontSize: 9, fontFamily: "Helvetica", color: "#132238" },
@@ -176,7 +262,7 @@ export async function exportChandaPdf(
     },
     rowAlt: { backgroundColor: "#F8FAFC" },
     cNo: { width: "6%" },
-    cName: { width: "26%" },
+    cName: { width: `${nameWidthPct}%` },
     cTarget: { width: "14%", textAlign: "right" },
     cPaid: { width: "14%", textAlign: "right" },
     cDue: { width: "14%", textAlign: "right" },
@@ -203,7 +289,11 @@ export async function exportChandaPdf(
         React.createElement(
           View,
           null,
-          React.createElement(Text, { style: styles.title }, `${book.title} (${book.year})`),
+          React.createElement(
+            Text,
+            { style: styles.title },
+            `${book.title} (${book.year})`
+          ),
           React.createElement(
             Text,
             { style: styles.subtitle },
@@ -222,7 +312,11 @@ export async function exportChandaPdf(
         React.createElement(
           View,
           { style: styles.kpiBox },
-          React.createElement(Text, { style: styles.kpiLabel }, `Total ${meta.targetLabel}`),
+          React.createElement(
+            Text,
+            { style: styles.kpiLabel },
+            `Total ${meta.targetLabel}`
+          ),
           React.createElement(
             Text,
             { style: styles.kpiVal },
@@ -232,7 +326,11 @@ export async function exportChandaPdf(
         React.createElement(
           View,
           { style: styles.kpiBox },
-          React.createElement(Text, { style: styles.kpiLabel }, `Total ${meta.paidLabel}`),
+          React.createElement(
+            Text,
+            { style: styles.kpiLabel },
+            `Total ${meta.paidLabel}`
+          ),
           React.createElement(
             Text,
             { style: { ...styles.kpiVal, color: "#16A34A" } },
@@ -242,7 +340,11 @@ export async function exportChandaPdf(
         React.createElement(
           View,
           { style: styles.kpiBox },
-          React.createElement(Text, { style: styles.kpiLabel }, `Total ${meta.dueLabel}`),
+          React.createElement(
+            Text,
+            { style: styles.kpiLabel },
+            `Total ${meta.dueLabel}`
+          ),
           React.createElement(
             Text,
             { style: { ...styles.kpiVal, color: "#E11D48" } },
@@ -252,7 +354,11 @@ export async function exportChandaPdf(
         React.createElement(
           View,
           { style: styles.kpiBox },
-          React.createElement(Text, { style: styles.kpiLabel }, "Realized / Expected Avg"),
+          React.createElement(
+            Text,
+            { style: styles.kpiLabel },
+            "Realized / Expected Avg"
+          ),
           React.createElement(
             Text,
             { style: styles.kpiVal },
@@ -263,13 +369,13 @@ export async function exportChandaPdf(
       React.createElement(
         View,
         { style: styles.tableHeader },
-        React.createElement(Text, { style: styles.cNo }, "#"),
+        showSerialNo ? React.createElement(Text, { style: styles.cNo }, "#") : null,
         React.createElement(Text, { style: styles.cName }, meta.entryLabel),
         React.createElement(Text, { style: styles.cTarget }, meta.targetLabel),
         React.createElement(Text, { style: styles.cPaid }, meta.paidLabel),
         React.createElement(Text, { style: styles.cDue }, meta.dueLabel),
         React.createElement(Text, { style: styles.cRef }, meta.refLabel),
-        React.createElement(Text, { style: styles.cDate }, "Date")
+        showDate ? React.createElement(Text, { style: styles.cDate }, "Date") : null
       ),
       ...entries.map((e, idx) =>
         React.createElement(
@@ -279,7 +385,13 @@ export async function exportChandaPdf(
             style: idx % 2 === 1 ? [styles.row, styles.rowAlt] : styles.row,
             wrap: false,
           },
-          React.createElement(Text, { style: styles.cNo }, String(e.serialNo || idx + 1)),
+          showSerialNo
+            ? React.createElement(
+                Text,
+                { style: styles.cNo },
+                String(e.serialNo || idx + 1)
+              )
+            : null,
           React.createElement(
             Text,
             { style: styles.cName },
@@ -301,7 +413,9 @@ export async function exportChandaPdf(
             formatCurrency(getEntryDue(e), { locale })
           ),
           React.createElement(Text, { style: styles.cRef }, e.receiptNo || "—"),
-          React.createElement(Text, { style: styles.cDate }, e.date)
+          showDate
+            ? React.createElement(Text, { style: styles.cDate }, e.date)
+            : null
         )
       ),
       React.createElement(

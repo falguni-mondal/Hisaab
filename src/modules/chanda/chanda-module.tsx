@@ -22,9 +22,13 @@ import {
 import {
   Archive,
   BookOpen,
+  Calendar,
+  FileDown,
   FileSpreadsheet,
   FileText,
+  Hash,
   History,
+  ListOrdered,
   Plus,
   Search,
   Sparkles,
@@ -51,9 +55,12 @@ import {
   generateNextReceiptNo,
   getEntryDue,
   getEntryStatus,
+  hasSerialGaps,
+  resolveBookColumns,
   type ReceiptLang,
 } from "@/modules/chanda/book-config";
 import {
+  exportChandaCsv,
   exportChandaExcel,
   exportChandaPdf,
 } from "@/modules/chanda/chanda-exports";
@@ -92,6 +99,8 @@ function useIsDesktop(): boolean {
 
 export function ChandaModule() {
   const locale = useWorkspaceStore((s) => s.locale);
+  const storeActiveBookId = useWorkspaceStore((s) => s.activeBookId);
+  const setStoreActiveBookId = useWorkspaceStore((s) => s.setActiveBookId);
   const isDesktop = useIsDesktop();
 
   // Live Dexie Queries
@@ -102,11 +111,17 @@ export function ChandaModule() {
       .sort((a, b) => b.year - a.year || b.updatedAt - a.updatedAt);
   }, []);
 
-  const [activeBookId, setActiveBookId] = useState<string | null>(null);
   const activeBook: ChandaBook | null = useMemo(() => {
     if (!books || books.length === 0) return null;
-    return books.find((b) => b.id === activeBookId) ?? books[0];
-  }, [books, activeBookId]);
+    return books.find((b) => b.id === storeActiveBookId) ?? books[0];
+  }, [books, storeActiveBookId]);
+
+  // Keep workspace store synced so Smart QR Transfer defaults to this book
+  useEffect(() => {
+    if (activeBook && activeBook.id !== storeActiveBookId) {
+      setStoreActiveBookId(activeBook.id);
+    }
+  }, [activeBook, storeActiveBookId, setStoreActiveBookId]);
 
   const [selectedYearOverride, setSelectedYearOverride] = useState<
     Record<string, number>
@@ -185,7 +200,9 @@ export function ChandaModule() {
   >("all");
   const [receiptLang, setReceiptLang] = useState<ReceiptLang>("en");
   const [collectorName, setCollectorName] = useState("Committee");
-  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
+  const [exporting, setExporting] = useState<"excel" | "csv" | "pdf" | null>(
+    null
+  );
 
   // Sheets
   const [bookSheetOpen, setBookSheetOpen] = useState(false);
@@ -198,19 +215,23 @@ export function ChandaModule() {
   const [rapidOpen, setRapidOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
 
-  // Book Form State
+  // Book Form State (with logical per-book Auto-Serial & Auto-Date toggles)
   const [bookTitle, setBookTitle] = useState("");
   const [bookType, setBookType] = useState<BookType>("chanda");
   const [bookYear, setBookYear] = useState(new Date().getFullYear());
   const [bookCycle, setBookCycle] = useState<BillingCycle>("monthly");
   const [bookDefaultFee, setBookDefaultFee] = useState<Paise>(0);
+  const [bookShowSerialNo, setBookShowSerialNo] = useState(true);
+  const [bookShowDate, setBookShowDate] = useState(true);
 
   // Entry Form State
   const [eName, setEName] = useState("");
   const [ePhone, setEPhone] = useState("");
   const [eTarget, setETarget] = useState<Paise>(0);
   const [ePaid, setEPaid] = useState<Paise>(0);
-  const [eDate, setEDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eDate, setEDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
   const [eReceipt, setEReceipt] = useState("");
   const [eMode, setEMode] = useState<PaymentMode>("cash");
   const [eCollector, setECollector] = useState("");
@@ -234,6 +255,19 @@ export function ChandaModule() {
   const bookMeta = activeBook
     ? BOOK_TYPE_CONFIG[activeBook.bookType]
     : BOOK_TYPE_CONFIG.chanda;
+
+  const { showSerialNo, showDate } = useMemo(
+    () =>
+      activeBook
+        ? resolveBookColumns(activeBook)
+        : { showSerialNo: true, showDate: true },
+    [activeBook]
+  );
+
+  const serialNeedsRenumber = useMemo(
+    () => showSerialNo && safeEntries.length > 0 && hasSerialGaps(safeEntries),
+    [showSerialNo, safeEntries]
+  );
 
   // GSAP 100% Goal Celebration
   const summaryCardRef = useRef<HTMLDivElement | null>(null);
@@ -271,7 +305,8 @@ export function ChandaModule() {
           }
         );
       }
-      const dots = celebrationLayerRef.current?.querySelectorAll(".confetti-dot");
+      const dots =
+        celebrationLayerRef.current?.querySelectorAll(".confetti-dot");
       if (dots && dots.length > 0) {
         gsap.fromTo(
           dots,
@@ -314,7 +349,8 @@ export function ChandaModule() {
         entry.receiptNo.toLowerCase().includes(q) ||
         entry.collectorName.toLowerCase().includes(q) ||
         entry.note.toLowerCase().includes(q) ||
-        String(entry.serialNo).includes(q)
+        String(entry.serialNo).includes(q) ||
+        entry.date.includes(q)
       );
     });
   }, [safeEntries, search, statusFilter]);
@@ -333,6 +369,17 @@ export function ChandaModule() {
     },
     [activeBook, collectorName]
   );
+
+  const handleToggleBookColumn = async (
+    field: "showSerialNo" | "showDate"
+  ) => {
+    if (!activeBook) return;
+    const nextValue = field === "showSerialNo" ? !showSerialNo : !showDate;
+    await getLocalDb().chandaBooks.update(activeBook.id, {
+      [field]: nextValue,
+      ...touchSyncMeta(),
+    });
+  };
 
   const handleSaveYearExpense = useCallback(
     async (year: number, paise: Paise) => {
@@ -434,25 +481,49 @@ export function ChandaModule() {
     );
   };
 
+  const handleRenumberSerials = async () => {
+    if (safeEntries.length === 0) return;
+    await persistOrder(
+      safeEntries,
+      `Renumbered ${safeEntries.length} entries sequentially (1–${safeEntries.length})`
+    );
+  };
+
   // Book CRUD
   const openCreateBook = () => {
+    const defaults = BOOK_TYPE_CONFIG.chanda;
     setEditingBook(null);
     setBookTitle("");
     setBookType("chanda");
     setBookYear(new Date().getFullYear());
     setBookCycle("monthly");
     setBookDefaultFee(0);
+    setBookShowSerialNo(defaults.defaultShowSerialNo);
+    setBookShowDate(defaults.defaultShowDate);
     setBookSheetOpen(true);
   };
 
   const openEditBook = (book: ChandaBook) => {
+    const cols = resolveBookColumns(book);
     setEditingBook(book);
     setBookTitle(book.title);
     setBookType(book.bookType);
     setBookYear(book.year);
     setBookCycle(book.billingCycle);
     setBookDefaultFee(book.defaultFee);
+    setBookShowSerialNo(cols.showSerialNo);
+    setBookShowDate(cols.showDate);
     setBookSheetOpen(true);
+  };
+
+  const handleSelectBookTypeInForm = (nextType: BookType) => {
+    setBookType(nextType);
+    // Apply book-type-aware column defaults automatically when creating a new book
+    if (!editingBook) {
+      const defaults = BOOK_TYPE_CONFIG[nextType];
+      setBookShowSerialNo(defaults.defaultShowSerialNo);
+      setBookShowDate(defaults.defaultShowDate);
+    }
   };
 
   const handleSaveBook = async (e: React.FormEvent) => {
@@ -468,6 +539,8 @@ export function ChandaModule() {
         year: bookYear,
         billingCycle: bookCycle,
         defaultFee: bookDefaultFee,
+        showSerialNo: bookShowSerialNo,
+        showDate: bookShowDate,
         ...touchSyncMeta(),
       });
     } else {
@@ -480,6 +553,8 @@ export function ChandaModule() {
         defaultFee: bookDefaultFee,
         linkedEventExpenses: 0,
         publicShareId: null,
+        showSerialNo: bookShowSerialNo,
+        showDate: bookShowDate,
       };
       await db.chandaBooks.add(created);
       await db.chandaAuditLogs.add({
@@ -489,7 +564,7 @@ export function ChandaModule() {
         actorName: collectorName.trim() || "Committee",
         summary: `Created ${BOOK_TYPE_CONFIG[bookType].label} "${title}" (${bookYear})`,
       });
-      setActiveBookId(created.id);
+      setStoreActiveBookId(created.id);
     }
     setBookSheetOpen(false);
   };
@@ -497,7 +572,7 @@ export function ChandaModule() {
   const handleDeleteBook = async (book: ChandaBook) => {
     if (!window.confirm(`Delete "${book.title}" and hide its entries?`)) return;
     await softDeleteRecord(getLocalDb().chandaBooks, book.id);
-    setActiveBookId(null);
+    setStoreActiveBookId(null);
   };
 
   // Entry CRUD
@@ -536,6 +611,7 @@ export function ChandaModule() {
     if (!activeBook || !eName.trim()) return;
     const db = getLocalDb();
     const actor = eCollector.trim() || collectorName.trim() || "Committee";
+    const resolvedDate = eDate || new Date().toISOString().slice(0, 10);
 
     if (editingEntry) {
       await db.chandaEntries.update(editingEntry.id, {
@@ -543,7 +619,7 @@ export function ChandaModule() {
         phone: ePhone.trim() || undefined,
         payToAmount: eTarget,
         paidAmount: ePaid,
-        date: eDate,
+        date: resolvedDate,
         receiptNo: eReceipt.trim(),
         paymentMode: eMode,
         collectorName: actor,
@@ -569,7 +645,7 @@ export function ChandaModule() {
         phone: ePhone.trim() || undefined,
         payToAmount: eTarget,
         paidAmount: ePaid,
-        date: eDate,
+        date: resolvedDate,
         receiptNo: eReceipt.trim(),
         paymentMode: eMode,
         collectorName: actor,
@@ -603,7 +679,8 @@ export function ChandaModule() {
     const today = new Date().toISOString().slice(0, 10);
     const bookForYear = { ...activeBook, year: selectedYear };
     const receiptNo =
-      collectTarget.receiptNo || generateNextReceiptNo(bookForYear, safeEntries);
+      collectTarget.receiptNo ||
+      generateNextReceiptNo(bookForYear, safeEntries);
     const actor = collectorName.trim() || "Committee";
 
     await db.chandaEntries.update(collectTarget.id, {
@@ -633,13 +710,15 @@ export function ChandaModule() {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const handleExport = async (kind: "excel" | "pdf") => {
+  const handleExport = async (kind: "excel" | "csv" | "pdf") => {
     if (!activeBook) return;
     const bookForYear = { ...activeBook, year: selectedYear };
     setExporting(kind);
     try {
       if (kind === "excel") {
         await exportChandaExcel(bookForYear, safeEntries);
+      } else if (kind === "csv") {
+        await exportChandaCsv(bookForYear, safeEntries);
       } else {
         await exportChandaPdf(bookForYear, safeEntries, locale);
       }
@@ -732,7 +811,7 @@ export function ChandaModule() {
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setActiveBookId(b.id)}
+                onClick={() => setStoreActiveBookId(b.id)}
                 className={cn(
                   "shrink-0 min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer",
                   isSelected
@@ -742,7 +821,9 @@ export function ChandaModule() {
               >
                 <BookOpen className="h-3.5 w-3.5 opacity-80" />
                 <span>{b.title}</span>
-                <span className="font-mono text-[11px] opacity-70">{b.year}</span>
+                <span className="font-mono text-[11px] opacity-70">
+                  {b.year}
+                </span>
               </button>
             );
           })}
@@ -820,7 +901,7 @@ export function ChandaModule() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {/* WhatsApp Language Toggle */}
               <div className="inline-flex items-center rounded-xl bg-surface border border-border p-0.5 text-[11px] font-semibold">
                 {(["en", "hi", "bn"] as const).map((lang) => (
@@ -850,6 +931,18 @@ export function ChandaModule() {
                 <FileSpreadsheet className="h-3.5 w-3.5 text-income" />
                 <span className="hidden sm:inline">
                   {exporting === "excel" ? "..." : "Excel"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={exporting !== null}
+                onClick={() => void handleExport("csv")}
+                title="Export CSV (.csv)"
+                className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-border text-xs font-medium text-ink hover:bg-canvas flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <FileDown className="h-3.5 w-3.5 text-accent" />
+                <span className="hidden sm:inline">
+                  {exporting === "csv" ? "..." : "CSV"}
                 </span>
               </button>
               <button
@@ -995,14 +1088,21 @@ export function ChandaModule() {
                       {summary.paidCount} of {summary.totalEntries} paid
                       {summary.totalExtra > 0 && (
                         <span className="text-income font-medium">
-                          · +<PrivacyAmount paise={summary.totalExtra} omitZeroPaise /> extra
+                          · +
+                          <PrivacyAmount
+                            paise={summary.totalExtra}
+                            omitZeroPaise
+                          />{" "}
+                          extra
                         </span>
                       )}
                     </span>
                     <span
                       className={cn(
                         "font-mono font-bold",
-                        summary.progressPct >= 100 ? "text-income" : "text-accent"
+                        summary.progressPct >= 100
+                          ? "text-income"
+                          : "text-accent"
                       )}
                     >
                       {summary.progressPct}%
@@ -1068,12 +1168,59 @@ export function ChandaModule() {
                 </div>
               </div>
 
-              {!reorderEnabled && safeEntries.length > 1 && (
-                <p className="text-[11px] text-ink-muted">
-                  Filtered view active — clear search/filter to drag-reorder or
-                  change serial positions.
-                </p>
-              )}
+              {/* Per-Book Logical Column Controls (Auto-Serial # & Auto-Date) */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-medium text-ink-muted mr-0.5">
+                    Columns:
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={showSerialNo}
+                    onClick={() => void handleToggleBookColumn("showSerialNo")}
+                    className={cn(
+                      "min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer",
+                      showSerialNo
+                        ? "border-accent/40 bg-accent/10 text-accent"
+                        : "border-border bg-surface text-ink-muted hover:text-ink"
+                    )}
+                  >
+                    <Hash className="h-3 w-3" />
+                    Auto-Serial
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showDate}
+                    onClick={() => void handleToggleBookColumn("showDate")}
+                    className={cn(
+                      "min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer",
+                      showDate
+                        ? "border-accent/40 bg-accent/10 text-accent"
+                        : "border-border bg-surface text-ink-muted hover:text-ink"
+                    )}
+                  >
+                    <Calendar className="h-3 w-3" />
+                    Auto-Date
+                  </button>
+                  {serialNeedsRenumber && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRenumberSerials()}
+                      title="Close gaps in serial numbers (1 to N)"
+                      className="min-h-[32px] px-2.5 rounded-lg border border-warning/40 bg-warning/10 text-warning text-[11px] font-semibold flex items-center gap-1 hover:bg-warning/15 transition-colors cursor-pointer"
+                    >
+                      <ListOrdered className="h-3 w-3" />
+                      Renumber 1–{safeEntries.length}
+                    </button>
+                  )}
+                </div>
+
+                {!reorderEnabled && safeEntries.length > 1 && (
+                  <p className="text-[11px] text-ink-muted">
+                    Filtered view — clear filter to drag-reorder.
+                  </p>
+                )}
+              </div>
 
               {/* Entries List */}
               {visibleEntries.length === 0 ? (
@@ -1084,7 +1231,8 @@ export function ChandaModule() {
                       : "No entries match your current filter"}
                   </p>
                   <p className="text-xs text-ink-muted">
-                    Use Add Entry or Door-to-Door Rapid Collect to start recording.
+                    Use Add Entry or Door-to-Door Rapid Collect to start
+                    recording.
                   </p>
                 </div>
               ) : (
@@ -1103,8 +1251,12 @@ export function ChandaModule() {
                           <table className="w-full text-left border-collapse">
                             <thead>
                               <tr className="border-b border-border bg-canvas/70 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                                <th className="py-3 pl-3 pr-2">#</th>
-                                <th className="py-3 px-2">{bookMeta.entryLabel}</th>
+                                <th className="py-3 pl-3 pr-2">
+                                  {showSerialNo ? "#" : ""}
+                                </th>
+                                <th className="py-3 px-2">
+                                  {bookMeta.entryLabel}
+                                </th>
                                 <th className="py-3 px-2 text-right">
                                   {bookMeta.targetLabel}
                                 </th>
@@ -1114,7 +1266,12 @@ export function ChandaModule() {
                                 <th className="py-3 px-2 text-right">
                                   {bookMeta.dueLabel}
                                 </th>
-                                <th className="py-3 px-2">{bookMeta.refLabel}</th>
+                                <th className="py-3 px-2">
+                                  {bookMeta.refLabel}
+                                </th>
+                                {showDate && (
+                                  <th className="py-3 px-2 text-right">Date</th>
+                                )}
                                 <th className="py-3 pl-2 pr-3 text-right">
                                   Actions
                                 </th>
@@ -1128,11 +1285,15 @@ export function ChandaModule() {
                                   index={idx}
                                   totalCount={visibleEntries.length}
                                   bookMeta={bookMeta}
+                                  showSerialNo={showSerialNo}
+                                  showDate={showDate}
                                   reorderEnabled={reorderEnabled}
                                   onQuickCollect={handleOpenQuickCollect}
                                   onWhatsApp={handleWhatsAppReceipt}
                                   onEdit={openEditEntry}
-                                  onDelete={(row) => void handleDeleteEntry(row)}
+                                  onDelete={(row) =>
+                                    void handleDeleteEntry(row)
+                                  }
                                   onMoveBy={(i, d) => void handleMoveBy(i, d)}
                                   onJumpToPosition={(from, pos) =>
                                     void handleJumpToPosition(from, pos)
@@ -1152,6 +1313,8 @@ export function ChandaModule() {
                             index={idx}
                             totalCount={visibleEntries.length}
                             bookMeta={bookMeta}
+                            showSerialNo={showSerialNo}
+                            showDate={showDate}
                             reorderEnabled={reorderEnabled}
                             onQuickCollect={handleOpenQuickCollect}
                             onWhatsApp={handleWhatsAppReceipt}
@@ -1182,13 +1345,15 @@ export function ChandaModule() {
       >
         <form onSubmit={(e) => void handleSaveBook(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <span className="text-xs font-medium text-ink-muted">Book Type</span>
+            <span className="text-xs font-medium text-ink-muted">
+              Book Type
+            </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {BOOK_TYPES_LIST.map((bt) => (
                 <button
                   key={bt.type}
                   type="button"
-                  onClick={() => setBookType(bt.type)}
+                  onClick={() => handleSelectBookTypeInForm(bt.type)}
                   className={cn(
                     "text-left rounded-xl border p-2.5 transition-colors cursor-pointer",
                     bookType === bt.type
@@ -1251,6 +1416,44 @@ export function ChandaModule() {
             </label>
           </div>
 
+          {/* Per-Book Logical Column Toggles */}
+          <div className="rounded-2xl border border-border bg-canvas p-3 space-y-2">
+            <span className="text-xs font-semibold text-ink">
+              Auto-Columns (synced with PDF, Excel &amp; CSV)
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bookShowSerialNo}
+                  onChange={(e) => setBookShowSerialNo(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+                <div>
+                  <p className="font-semibold text-ink">Auto-Serial (#)</p>
+                  <p className="text-[11px] text-ink-muted">
+                    Sequential row numbers
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bookShowDate}
+                  onChange={(e) => setBookShowDate(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+                <div>
+                  <p className="font-semibold text-ink">Auto-Date</p>
+                  <p className="text-[11px] text-ink-muted">
+                    Show entry / payout date
+                  </p>
+                </div>
+              </label>
+            </div>
+          </div>
+
           <div className="flex items-center justify-between gap-2 pt-2">
             {editingBook ? (
               <button
@@ -1282,7 +1485,11 @@ export function ChandaModule() {
       <BottomSheet
         open={entrySheetOpen}
         onClose={() => setEntrySheetOpen(false)}
-        title={editingEntry ? `Edit ${bookMeta.entryLabel}` : `Add ${bookMeta.entryLabel}`}
+        title={
+          editingEntry
+            ? `Edit ${bookMeta.entryLabel}`
+            : `Add ${bookMeta.entryLabel}`
+        }
         description={
           activeBook ? `${activeBook.title} (${selectedYear})` : undefined
         }
@@ -1344,16 +1551,23 @@ export function ChandaModule() {
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">Date</span>
-              <input
-                type="date"
-                value={eDate}
-                onChange={(e) => setEDate(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 font-mono text-sm text-ink"
-              />
-            </label>
+          <div
+            className={cn(
+              "grid gap-3",
+              showDate ? "grid-cols-2" : "grid-cols-1"
+            )}
+          >
+            {showDate && (
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-muted">Date</span>
+                <input
+                  type="date"
+                  value={eDate}
+                  onChange={(e) => setEDate(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 font-mono text-sm text-ink"
+                />
+              </label>
+            )}
             <label className="block space-y-1">
               <span className="text-xs font-medium text-ink-muted">Mode</span>
               <select

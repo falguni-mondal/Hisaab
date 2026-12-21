@@ -28,6 +28,8 @@ interface SortableEntryProps {
   index: number;
   totalCount: number;
   bookMeta: BookTypeMeta;
+  showSerialNo: boolean;
+  showDate: boolean;
   reorderEnabled: boolean;
   onQuickCollect: (entry: ChandaEntry) => void;
   onWhatsApp: (entry: ChandaEntry) => void;
@@ -74,6 +76,8 @@ export function SortableDesktopRow({
   entry,
   index,
   totalCount,
+  showSerialNo,
+  showDate,
   reorderEnabled,
   onQuickCollect,
   onWhatsApp,
@@ -110,8 +114,8 @@ export function SortableDesktopRow({
         isDragging && "relative z-20 bg-surface shadow-lg opacity-95"
       )}
     >
-      {/* Drag Handle + Serial # */}
-      <td className="py-2.5 pl-3 pr-2 w-24">
+      {/* Drag Handle + Optional Auto-Serial # */}
+      <td className={cn("py-2.5 pl-3 pr-2", showSerialNo ? "w-24" : "w-11")}>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -119,7 +123,9 @@ export function SortableDesktopRow({
             {...attributes}
             {...listeners}
             aria-label={`Drag to reorder ${entry.name}`}
-            title={reorderEnabled ? "Drag to reorder" : "Clear filter to reorder"}
+            title={
+              reorderEnabled ? "Drag to reorder" : "Clear filter to reorder"
+            }
             className={cn(
               "touch-none min-h-[36px] min-w-[28px] flex items-center justify-center rounded-lg text-ink-muted transition-colors",
               reorderEnabled
@@ -130,43 +136,46 @@ export function SortableDesktopRow({
             <GripVertical className="h-4 w-4" />
           </button>
 
-          {jumpOpen && reorderEnabled ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const parsed = Number.parseInt(jumpVal, 10);
-                if (Number.isFinite(parsed)) {
-                  onJumpToPosition(index, parsed);
+          {showSerialNo &&
+            (jumpOpen && reorderEnabled ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const parsed = Number.parseInt(jumpVal, 10);
+                  if (Number.isFinite(parsed)) {
+                    onJumpToPosition(index, parsed);
+                  }
+                  setJumpOpen(false);
+                }}
+                className="flex items-center"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={totalCount}
+                  value={jumpVal}
+                  autoFocus
+                  onBlur={() => setJumpOpen(false)}
+                  onChange={(e) => setJumpVal(e.target.value)}
+                  className="w-12 rounded-md border border-accent bg-canvas px-1.5 py-0.5 font-mono text-xs text-ink focus:outline-none"
+                />
+              </form>
+            ) : (
+              <button
+                type="button"
+                disabled={!reorderEnabled}
+                onClick={() => {
+                  setJumpVal(String(index + 1));
+                  setJumpOpen(true);
+                }}
+                title={
+                  reorderEnabled ? "Click to jump to position #" : undefined
                 }
-                setJumpOpen(false);
-              }}
-              className="flex items-center"
-            >
-              <input
-                type="number"
-                min={1}
-                max={totalCount}
-                value={jumpVal}
-                autoFocus
-                onBlur={() => setJumpOpen(false)}
-                onChange={(e) => setJumpVal(e.target.value)}
-                className="w-12 rounded-md border border-accent bg-canvas px-1.5 py-0.5 font-mono text-xs text-ink focus:outline-none"
-              />
-            </form>
-          ) : (
-            <button
-              type="button"
-              disabled={!reorderEnabled}
-              onClick={() => {
-                setJumpVal(String(index + 1));
-                setJumpOpen(true);
-              }}
-              title={reorderEnabled ? "Click to jump to position #" : undefined}
-              className="font-mono text-xs font-semibold text-ink-muted hover:text-accent px-1 py-0.5 rounded disabled:hover:text-ink-muted cursor-pointer"
-            >
-              {entry.serialNo || index + 1}
-            </button>
-          )}
+                className="font-mono text-xs font-semibold text-ink-muted hover:text-accent px-1 py-0.5 rounded disabled:hover:text-ink-muted cursor-pointer"
+              >
+                {entry.serialNo || index + 1}
+              </button>
+            ))}
         </div>
       </td>
 
@@ -179,7 +188,9 @@ export function SortableDesktopRow({
         <div className="flex items-center gap-2 text-xs text-ink-muted mt-0.5">
           {entry.phone && <span className="font-mono">{entry.phone}</span>}
           {entry.collectorName && <span>· by {entry.collectorName}</span>}
-          {entry.note && <span className="truncate max-w-[200px]">· {entry.note}</span>}
+          {entry.note && (
+            <span className="truncate max-w-[200px]">· {entry.note}</span>
+          )}
         </div>
       </td>
 
@@ -210,13 +221,18 @@ export function SortableDesktopRow({
         />
       </td>
 
-      {/* Receipt / Mode / Date */}
+      {/* Receipt / Mode */}
       <td className="py-2.5 px-2 text-xs text-ink-muted">
         <div className="font-mono text-ink">{entry.receiptNo || "—"}</div>
-        <div>
-          {entry.paymentMode.toUpperCase()} · {entry.date}
-        </div>
+        <div>{entry.paymentMode.toUpperCase()}</div>
       </td>
+
+      {/* Optional Dedicated Auto-Date Column */}
+      {showDate && (
+        <td className="py-2.5 px-2 text-right font-mono text-xs text-ink-muted whitespace-nowrap">
+          {entry.date || "—"}
+        </td>
+      )}
 
       {/* Actions */}
       <td className="py-2.5 pl-2 pr-3">
@@ -289,6 +305,8 @@ export function SortableMobileCard({
   index,
   totalCount,
   bookMeta,
+  showSerialNo,
+  showDate,
   reorderEnabled,
   onQuickCollect,
   onWhatsApp,
@@ -341,9 +359,11 @@ export function SortableMobileCard({
           )}
         >
           <GripVertical className="h-4 w-4" />
-          <span className="font-mono text-[10px] font-semibold">
-            #{entry.serialNo || index + 1}
-          </span>
+          {showSerialNo && (
+            <span className="font-mono text-[10px] font-semibold">
+              #{entry.serialNo || index + 1}
+            </span>
+          )}
         </button>
 
         <div className="flex-1 min-w-0">
@@ -355,7 +375,8 @@ export function SortableMobileCard({
           </div>
           <p className="text-xs text-ink-muted mt-0.5 truncate">
             {entry.receiptNo ? `${entry.receiptNo} · ` : ""}
-            {entry.paymentMode.toUpperCase()} · {entry.date}
+            {entry.paymentMode.toUpperCase()}
+            {showDate && entry.date ? ` · ${entry.date}` : ""}
             {entry.collectorName ? ` · ${entry.collectorName}` : ""}
           </p>
         </div>
@@ -495,17 +516,19 @@ export function SortableMobileCard({
               >
                 <ArrowDown className="h-4 w-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setJumpVal(String(index + 1));
-                  setJumpOpen((v) => !v);
-                }}
-                aria-label="Jump to position"
-                className="min-h-[44px] min-w-[38px] flex items-center justify-center rounded-xl text-ink-muted active:bg-canvas cursor-pointer"
-              >
-                <Hash className="h-3.5 w-3.5" />
-              </button>
+              {showSerialNo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJumpVal(String(index + 1));
+                    setJumpOpen((v) => !v);
+                  }}
+                  aria-label="Jump to position"
+                  className="min-h-[44px] min-w-[38px] flex items-center justify-center rounded-xl text-ink-muted active:bg-canvas cursor-pointer"
+                >
+                  <Hash className="h-3.5 w-3.5" />
+                </button>
+              )}
             </>
           )}
           <button
