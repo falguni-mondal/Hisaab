@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { publicShares } from "@/db/schema";
 import { checkRateLimit, getClientIp } from "@/lib/security";
+import { corsPreflight, withCors } from "@/lib/cors";
 
 const createShareSchema = z.object({
   id: z.string().min(6).max(64).optional(),
@@ -14,6 +15,10 @@ const createShareSchema = z.object({
   snapshot: z.record(z.string(), z.unknown()),
 });
 
+export async function OPTIONS(request: Request) {
+  return corsPreflight(request);
+}
+
 export async function GET(request: Request) {
   const rl = await checkRateLimit({
     key: `share:get:${getClientIp(request)}`,
@@ -21,9 +26,12 @@ export async function GET(request: Request) {
     windowSec: 60,
   });
   if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Rate limit exceeded" },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    return withCors(
+      NextResponse.json(
+        { error: "Rate limit exceeded" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      ),
+      request
     );
   }
 
@@ -31,7 +39,10 @@ export async function GET(request: Request) {
   const id = searchParams.get("id")?.trim();
 
   if (!id) {
-    return NextResponse.json({ error: "Missing share id" }, { status: 400 });
+    return withCors(
+      NextResponse.json({ error: "Missing share id" }, { status: 400 }),
+      request
+    );
   }
 
   const rows = await db
@@ -48,17 +59,23 @@ export async function GET(request: Request) {
     .limit(1);
 
   if (rows.length === 0) {
-    return NextResponse.json(
-      { error: "Transparency link not found" },
-      { status: 404 }
+    return withCors(
+      NextResponse.json(
+        { error: "Transparency link not found" },
+        { status: 404 }
+      ),
+      request
     );
   }
 
-  return NextResponse.json(rows[0], {
-    headers: {
-      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
-    },
-  });
+  return withCors(
+    NextResponse.json(rows[0], {
+      headers: {
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+      },
+    }),
+    request
+  );
 }
 
 export async function POST(request: Request) {
@@ -69,9 +86,12 @@ export async function POST(request: Request) {
       windowSec: 60,
     });
     if (!rl.allowed) {
-      return NextResponse.json(
-        { error: "Too many share updates. Please wait." },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      return withCors(
+        NextResponse.json(
+          { error: "Too many share updates. Please wait." },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        ),
+        request
       );
     }
 
@@ -80,9 +100,12 @@ export async function POST(request: Request) {
     const parsed = createShareSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid share snapshot" },
-        { status: 400 }
+      return withCors(
+        NextResponse.json(
+          { error: "Invalid share snapshot" },
+          { status: 400 }
+        ),
+        request
       );
     }
 
@@ -112,16 +135,22 @@ export async function POST(request: Request) {
         },
       });
 
-    return NextResponse.json({
-      id,
-      path: `/share?id=${encodeURIComponent(id)}`,
-      updatedAt: now,
-    });
+    return withCors(
+      NextResponse.json({
+        id,
+        path: `/share?id=${encodeURIComponent(id)}`,
+        updatedAt: now,
+      }),
+      request
+    );
   } catch (err) {
     console.error("[/api/share] error:", err);
-    return NextResponse.json(
-      { error: "Failed to publish transparency link" },
-      { status: 500 }
+    return withCors(
+      NextResponse.json(
+        { error: "Failed to publish transparency link" },
+        { status: 500 }
+      ),
+      request
     );
   }
 }

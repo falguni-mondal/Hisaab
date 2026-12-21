@@ -7,6 +7,7 @@ import {
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
+import { NativeBridgeProvider } from "@/components/providers/native-bridge-provider";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -56,6 +57,7 @@ export default function RootLayout({
     >
       <body className="bg-canvas text-ink font-sans antialiased selection:bg-accent/20">
         <ThemeProvider>
+          <NativeBridgeProvider />
           <PwaProvider />
           <SmoothScrollProvider>{children}</SmoothScrollProvider>
         </ThemeProvider>

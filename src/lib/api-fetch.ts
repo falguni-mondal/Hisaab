@@ -22,6 +22,12 @@ export function registerNativeTokenBridge(bridge: NativeTokenBridge): void {
   nativeTokenBridge = bridge;
 }
 
+export async function clearNativeToken(): Promise<void> {
+  if (nativeTokenBridge) {
+    await nativeTokenBridge.setToken(null);
+  }
+}
+
 export function isCapacitorNative(): boolean {
   if (typeof window === "undefined") return false;
   const cap = (

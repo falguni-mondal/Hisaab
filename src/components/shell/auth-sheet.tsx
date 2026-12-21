@@ -7,10 +7,11 @@ import {
   LogOut,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   UserCircle2,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
-import { apiFetch, ApiError } from "@/lib/api-fetch";
+import { apiFetch, ApiError, clearNativeToken } from "@/lib/api-fetch";
 import {
   countPendingSyncRecords,
   subscribeSyncStatus,
@@ -47,6 +48,7 @@ export function AuthSheet({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncSnap, setSyncSnap] = useState<SyncStatusSnapshot>({
     state: "idle",
@@ -60,6 +62,7 @@ export function AuthSheet({
     if (open) {
       void countPendingSyncRecords();
       setError(null);
+      setConfirmDelete(false);
     }
     return unsub;
   }, [open]);
@@ -108,7 +111,30 @@ export function AuthSheet({
     setSubmitting(true);
     try {
       await apiFetch("/api/auth/sign-out", { method: "POST", body: "{}" });
+      await clearNativeToken();
       onAuthChanged(null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await apiFetch("/api/auth/delete-user", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      await clearNativeToken();
+      onAuthChanged(null);
+      setConfirmDelete(false);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Could not delete cloud account. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -175,6 +201,8 @@ export function AuthSheet({
             )}
           </div>
 
+          {error && <p className="text-xs font-semibold text-expense">{error}</p>}
+
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -200,6 +228,44 @@ export function AuthSheet({
               <LogOut className="h-4 w-4" />
               Sign Out
             </button>
+          </div>
+
+          <div className="pt-2 border-t border-border">
+            {!confirmDelete ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="w-full min-h-[42px] rounded-xl text-xs font-semibold text-expense/80 hover:text-expense hover:bg-expense/8 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete Cloud Account
+              </button>
+            ) : (
+              <div className="rounded-xl border border-expense/30 bg-expense/6 p-3 space-y-2.5">
+                <p className="text-xs text-ink">
+                  This permanently deletes your cloud account and synced cloud
+                  records. Your local on-device records remain untouched.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="min-h-[40px] rounded-lg border border-border bg-surface text-xs font-semibold text-ink cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleDeleteAccount()}
+                    className="min-h-[40px] rounded-lg bg-expense text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {submitting ? "Deleting..." : "Confirm Delete"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (

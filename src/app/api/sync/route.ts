@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { syncRecords } from "@/db/schema";
 import { checkRateLimit, getClientIp } from "@/lib/security";
+import { corsPreflight, withCors } from "@/lib/cors";
 
 export const SYNCABLE_TABLE_NAMES = [
   "wallets",
@@ -61,6 +62,10 @@ function extractPrimaryPaise(payload: Record<string, unknown>): number {
   return 0;
 }
 
+export async function OPTIONS(request: Request) {
+  return corsPreflight(request);
+}
+
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({
@@ -68,7 +73,10 @@ export async function POST(request: Request) {
     });
 
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return withCors(
+        NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+        request
+      );
     }
 
     const userId = session.user.id;
@@ -79,28 +87,33 @@ export async function POST(request: Request) {
     });
 
     if (!rl.allowed) {
-      return NextResponse.json(
-        { error: "Too many sync requests. Please wait a moment." },
-        {
-          status: 429,
-          headers: { "Retry-After": String(rl.retryAfterSec) },
-        }
+      return withCors(
+        NextResponse.json(
+          { error: "Too many sync requests. Please wait a moment." },
+          {
+            status: 429,
+            headers: { "Retry-After": String(rl.retryAfterSec) },
+          }
+        ),
+        request
       );
     }
 
     const body = await request.json().catch(() => null);
     const parsed = syncRequestSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid sync payload", issues: parsed.error.flatten() },
-        { status: 400 }
+      return withCors(
+        NextResponse.json(
+          { error: "Invalid sync payload", issues: parsed.error.flatten() },
+          { status: 400 }
+        ),
+        request
       );
     }
 
     const { lastSyncAt, changes } = parsed.data;
     const serverTime = Date.now();
 
-    // 1. Atomic ACID LWW upsert for all incoming client mutations
     if (changes.length > 0) {
       await db.transaction(async (tx) => {
         for (const item of changes) {
@@ -131,7 +144,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Single indexed delta pull for changes newer than client's lastSyncAt
     const deltas = await db
       .select({
         tableName: syncRecords.tableName,
@@ -149,16 +161,22 @@ export async function POST(request: Request) {
         )
       );
 
-    return NextResponse.json({
-      serverTime,
-      pushedCount: changes.length,
-      deltas,
-    });
+    return withCors(
+      NextResponse.json({
+        serverTime,
+        pushedCount: changes.length,
+        deltas,
+      }),
+      request
+    );
   } catch (err) {
     console.error("[/api/sync] error:", err);
-    return NextResponse.json(
-      { error: "Sync failed. Please try again." },
-      { status: 500 }
+    return withCors(
+      NextResponse.json(
+        { error: "Sync failed. Please try again." },
+        { status: 500 }
+      ),
+      request
     );
   }
 }
