@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 72" fill="none">
+  <defs>
+    <linearGradient id="logo-bg" x1="9" y1="4" x2="63" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B6B62" />
+      <stop offset="100%" stop-color="#074540" />
+    </linearGradient>
+  </defs>
+  <g transform="scale(0.140625)">
+    <rect width="512" height="512" rx="112" fill="url(#logo-bg)" />
+    <rect x="12" y="12" width="488" height="488" rx="100" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2" />
+    <rect x="148" y="150" width="44" height="212" rx="22" fill="#F8F7F4" />
+    <rect x="320" y="150" width="44" height="212" rx="22" fill="#F8F7F4" />
+    <path d="M 226 300 L 286 212" stroke="#E6C46C" stroke-width="22" stroke-linecap="round" />
+    <circle cx="228" cy="218" r="17" fill="#E6C46C" />
+    <circle cx="284" cy="294" r="17" fill="#E6C46C" />
+  </g>
+  <text x="90" y="48" font-family="system-ui, -apple-system, &#39;Plus Jakarta Sans&#39;, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.8" fill="#0B6B62">Hisaab</text>
+</svg>

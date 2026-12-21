@@ -21,6 +21,8 @@ next-env.d.ts
 .dev.vars.*
 
 # Native Mobile Builds (Capacitor 8 — Phase 14)
+android
+ios
 android/.gradle/
 android/app/build/
 android/build/

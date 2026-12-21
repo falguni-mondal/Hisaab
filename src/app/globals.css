@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Enable class-based dark mode in Tailwind CSS v4 so dark:* utilities track .dark on <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   /* 60:30:10 Light Mode */
   --canvas: #F8F7F4;          /* 60% Warm Alabaster */
@@ -42,6 +45,15 @@
   --font-display: var(--font-bricolage), system-ui, sans-serif;
   --font-sans: var(--font-jakarta), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+/* 0ms pre-hydration privacy curtain when local PIN lock is active */
+html[data-pin-locked="1"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background-color: var(--canvas);
 }
 
 .tabular-money {

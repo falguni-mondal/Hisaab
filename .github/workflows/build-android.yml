@@ -34,11 +34,16 @@ jobs:
           NEXT_PUBLIC_API_BASE_URL: https://hisaab.byfalguni.com
         run: npm run mobile:build
 
-      - name: Add & sync Capacitor 9 Android project
+      - name: Add Capacitor 9 Android project, generate icons & sync
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          npx capacitor-assets generate --android \
+            --iconBackgroundColor "#095851" \
+            --iconBackgroundColorDark "#074540" \
+            --splashBackgroundColor "#F8F7F4" \
+            --splashBackgroundColorDark "#0E1116"
           npx cap sync android
 
       - name: Build Android Debug APK

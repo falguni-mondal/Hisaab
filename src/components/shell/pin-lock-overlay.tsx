@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Delete, Lock } from "lucide-react";
 import { gsap } from "gsap";
-import { hasLocalPin, verifyLocalPin } from "@/lib/vault-crypto";
+import {
+  hasLocalPin,
+  hasLocalPinSync,
+  verifyLocalPin,
+} from "@/lib/vault-crypto";
+import { triggerHaptic } from "@/lib/capacitor-bridge";
 
 const SESSION_UNLOCK_KEY = "hisaab-pin-unlocked";
 
@@ -13,10 +18,52 @@ interface PinLockOverlayProps {
 }
 
 export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
+  const [rendered, setRendered] = useState(locked);
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (locked) {
+      setRendered(true);
+    }
+  }, [locked]);
+
+  useLayoutEffect(() => {
+    if (!rendered || !backdropRef.current || !cardRef.current) return;
+
+    if (locked) {
+      gsap.killTweensOf([backdropRef.current, cardRef.current]);
+      gsap.fromTo(
+        backdropRef.current,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.2, ease: "power2.out" }
+      );
+      gsap.fromTo(
+        cardRef.current,
+        { opacity: 0, scale: 0.94, y: 14 },
+        { opacity: 1, scale: 1, y: 0, duration: 0.28, ease: "power3.out" }
+      );
+    } else {
+      gsap.killTweensOf([backdropRef.current, cardRef.current]);
+      gsap.to(cardRef.current, {
+        opacity: 0,
+        scale: 0.95,
+        y: -8,
+        duration: 0.2,
+        ease: "power2.in",
+      });
+      gsap.to(backdropRef.current, {
+        opacity: 0,
+        duration: 0.22,
+        ease: "power2.in",
+        onComplete: () => setRendered(false),
+      });
+    }
+  }, [locked, rendered]);
 
   const shakeCard = () => {
     if (!cardRef.current) return;
@@ -35,10 +82,13 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
     setChecking(false);
 
     if (ok) {
+      void triggerHaptic("light");
       sessionStorage.setItem(SESSION_UNLOCK_KEY, "1");
+      document.documentElement.removeAttribute("data-pin-locked");
       setPin("");
       onUnlock();
     } else {
+      void triggerHaptic("medium");
       setError("Incorrect PIN");
       setPin("");
       shakeCard();
@@ -61,12 +111,13 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked, pin]);
 
-  if (!locked) return null;
+  if (!rendered) return null;
 
   const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
   return (
     <div
+      ref={backdropRef}
       role="dialog"
       aria-modal="true"
       aria-label="Unlock Hisaab"
@@ -111,7 +162,12 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
             <button
               key={d}
               type="button"
-              onClick={() => pin.length < 6 && setPin((prev) => prev + d)}
+              onClick={() => {
+                if (pin.length < 6) {
+                  void triggerHaptic("light");
+                  setPin((prev) => prev + d);
+                }
+              }}
               className="min-h-[52px] rounded-2xl bg-canvas border border-border font-mono text-lg font-semibold text-ink active:scale-95 transition-transform cursor-pointer"
             >
               {d}
@@ -120,7 +176,10 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
 
           <button
             type="button"
-            onClick={() => setPin((prev) => prev.slice(0, -1))}
+            onClick={() => {
+              void triggerHaptic("light");
+              setPin((prev) => prev.slice(0, -1));
+            }}
             aria-label="Backspace"
             className="min-h-[52px] rounded-2xl bg-canvas border border-border flex items-center justify-center text-ink-muted active:scale-95 transition-transform cursor-pointer"
           >
@@ -129,7 +188,12 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
 
           <button
             type="button"
-            onClick={() => pin.length < 6 && setPin((prev) => prev + "0")}
+            onClick={() => {
+              if (pin.length < 6) {
+                void triggerHaptic("light");
+                setPin((prev) => prev + "0");
+              }
+            }}
             className="min-h-[52px] rounded-2xl bg-canvas border border-border font-mono text-lg font-semibold text-ink active:scale-95 transition-transform cursor-pointer"
           >
             0
@@ -149,16 +213,37 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
   );
 }
 
-/** Hook to check initial PIN lock state on client boot. */
+/**
+ * 0ms PIN lock state hook:
+ * - Synchronously engages lock before browser paint via localStorage mirror flag
+ * - Verifies authoritative hash in Dexie in the background and self-heals the flag
+ */
 export function usePinLockState() {
   const [pinEnabled, setPinEnabled] = useState(false);
   const [locked, setLocked] = useState(false);
+
+  // Synchronous pre-paint check on client mount (0ms delay, hydration-safe)
+  useLayoutEffect(() => {
+    const quickActive = hasLocalPinSync();
+    if (quickActive) {
+      setPinEnabled(true);
+      const unlockedInSession = sessionStorage.getItem(SESSION_UNLOCK_KEY) === "1";
+      if (!unlockedInSession) {
+        setLocked(true);
+      } else {
+        document.documentElement.removeAttribute("data-pin-locked");
+      }
+    }
+  }, []);
 
   const refreshPinState = async () => {
     const enabled = await hasLocalPin();
     setPinEnabled(enabled);
     if (enabled && sessionStorage.getItem(SESSION_UNLOCK_KEY) !== "1") {
       setLocked(true);
+    } else if (!enabled) {
+      setLocked(false);
+      document.documentElement.removeAttribute("data-pin-locked");
     }
   };
 
@@ -168,14 +253,20 @@ export function usePinLockState() {
 
   const lockNow = () => {
     if (!pinEnabled) return;
+    void triggerHaptic("light");
     sessionStorage.removeItem(SESSION_UNLOCK_KEY);
     setLocked(true);
+  };
+
+  const unlock = () => {
+    document.documentElement.removeAttribute("data-pin-locked");
+    setLocked(false);
   };
 
   return {
     pinEnabled,
     locked,
-    unlock: () => setLocked(false),
+    unlock,
     lockNow,
     refreshPinState,
   };

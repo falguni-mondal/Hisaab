@@ -32,6 +32,15 @@ export const metadata: Metadata = {
   title: "Hisaab — Smart Financial & Calculation Suite",
   description: "Offline-first personal & group finance suite for India.",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
+    shortcut: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Hisaab",
+  },
 };
 
 export const viewport: Viewport = {
@@ -44,6 +53,13 @@ export const viewport: Viewport = {
   ],
 };
 
+/**
+ * Runs synchronously before first paint (0ms):
+ * 1. Applies saved dark/light theme class so dark mode never flashes light.
+ * 2. Raises the privacy curtain if a local PIN is active so balances never flash.
+ */
+const BOOT_INIT_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem("hisaab-theme");var d=t==="dark"||((!t||t==="system")&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.style.colorScheme="light";}if(localStorage.getItem("hisaab-pin-active")==="1"&&sessionStorage.getItem("hisaab-pin-unlocked")!=="1"){r.setAttribute("data-pin-locked","1");}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: {
@@ -55,6 +71,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BOOT_INIT_SCRIPT }} />
+      </head>
       <body className="bg-canvas text-ink font-sans antialiased selection:bg-accent/20">
         <ThemeProvider>
           <NativeBridgeProvider />

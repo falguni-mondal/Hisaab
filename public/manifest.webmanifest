@@ -4,7 +4,15 @@
   "description": "Offline-first personal & group finance suite for India.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F8F7F4",
-  "theme_color": "#0D9488",
-  "orientation": "portrait-primary"
+  "background_color": "#0E1116",
+  "theme_color": "#0B7A70",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

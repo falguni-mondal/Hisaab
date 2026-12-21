@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Download, Lock, ShieldCheck, Upload } from "lucide-react";
+import { Download, Eye, EyeOff, Lock, ShieldCheck, Upload } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { useWorkspaceStore, type ThemeMode } from "@/stores/workspace-store";
 import {
@@ -36,10 +36,13 @@ export function SettingsSheet({
   // PIN states
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
+  const [showCurrentPin, setShowCurrentPin] = useState(false);
+  const [showNewPin, setShowNewPin] = useState(false);
   const [pinMsg, setPinMsg] = useState<string | null>(null);
 
   // Vault states
   const [passphrase, setPassphrase] = useState("");
+  const [showPassphrase, setShowPassphrase] = useState(false);
   const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
   const [vaultMsg, setVaultMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,8 +142,16 @@ export function SettingsSheet({
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                { id: "en-IN", label: "Indian", sample: formatCurrency(12500000, { locale: "en-IN" }) },
-                { id: "en-US", label: "International", sample: formatCurrency(12500000, { locale: "en-US" }) },
+                {
+                  id: "en-IN",
+                  label: "Indian",
+                  sample: formatCurrency(12500000, { locale: "en-IN" }),
+                },
+                {
+                  id: "en-US",
+                  label: "International",
+                  sample: formatCurrency(12500000, { locale: "en-US" }),
+                },
               ] as const
             ).map((opt) => (
               <button
@@ -200,26 +211,54 @@ export function SettingsSheet({
           </div>
 
           {pinEnabled && (
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              value={currentPin}
-              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
-              placeholder="Current PIN (4–6 digits)"
-              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm font-mono text-ink"
-            />
+            <div className="relative">
+              <input
+                type={showCurrentPin ? "text" : "password"}
+                inputMode="numeric"
+                maxLength={6}
+                value={currentPin}
+                onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
+                placeholder="Current PIN (4–6 digits)"
+                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border pl-3.5 pr-11 text-sm font-mono text-ink"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPin((prev) => !prev)}
+                aria-label={showCurrentPin ? "Hide current PIN" : "Show current PIN"}
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+              >
+                {showCurrentPin ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           )}
 
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={newPin}
-            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
-            placeholder={pinEnabled ? "New PIN (4–6 digits)" : "Set 4–6 digit PIN"}
-            className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm font-mono text-ink"
-          />
+          <div className="relative">
+            <input
+              type={showNewPin ? "text" : "password"}
+              inputMode="numeric"
+              maxLength={6}
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
+              placeholder={pinEnabled ? "New PIN (4–6 digits)" : "Set 4–6 digit PIN"}
+              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border pl-3.5 pr-11 text-sm font-mono text-ink"
+            />
+            <button
+              type="button"
+              onClick={() => setShowNewPin((prev) => !prev)}
+              aria-label={showNewPin ? "Hide PIN" : "Show PIN"}
+              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+            >
+              {showNewPin ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
 
           <div className="flex gap-2">
             <button
@@ -249,13 +288,27 @@ export function SettingsSheet({
             Encrypted JSON Vault (AES-256)
           </h3>
 
-          <input
-            type="password"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="Vault passphrase (min 6 chars)"
-            className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
-          />
+          <div className="relative">
+            <input
+              type={showPassphrase ? "text" : "password"}
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              placeholder="Vault passphrase (min 6 chars)"
+              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border pl-3.5 pr-11 text-sm text-ink"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassphrase((prev) => !prev)}
+              aria-label={showPassphrase ? "Hide passphrase" : "Show passphrase"}
+              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+            >
+              {showPassphrase ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
 
           <div className="flex items-center gap-3 text-xs text-ink-muted">
             <span>Restore mode:</span>

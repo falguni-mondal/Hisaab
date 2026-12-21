@@ -1,8 +1,7 @@
 /**
  * Zero-dependency production security primitives:
- * - Upstash Redis REST sliding-window rate limiter (with automatic in-memory dev fallback)
- * - Cloudflare Turnstile verification
- * - Resend transactional email helper
+ * - Client IP extraction (Cloudflare / proxy headers)
+ * - Upstash Redis REST sliding-window rate limiter with automatic in-memory fallback
  */
 
 export function getClientIp(request: Request): string {
@@ -81,62 +80,4 @@ export async function checkRateLimit(params: {
     remaining: Math.max(0, limit - existing.count),
     retryAfterSec: existing.count <= limit ? 0 : retryAfterSec,
   };
-}
-
-/** Verifies a Cloudflare Turnstile token when `TURNSTILE_SECRET_KEY` is configured. */
-export async function verifyTurnstileToken(
-  token: string | null | undefined,
-  ip?: string
-): Promise<boolean> {
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret) return true; // Not configured in local dev
-  if (!token) return false;
-
-  try {
-    const form = new URLSearchParams({ secret, response: token });
-    if (ip) form.set("remoteip", ip);
-
-    const res = await fetch(
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        body: form,
-      }
-    );
-    if (!res.ok) return false;
-    const data = (await res.json()) as { success?: boolean };
-    return Boolean(data.success);
-  } catch {
-    return false;
-  }
-}
-
-/** Sends a transactional email via Resend REST API when `RESEND_API_KEY` is configured. */
-export async function sendTransactionalEmail(params: {
-  to: string;
-  subject: string;
-  html: string;
-}): Promise<boolean> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL || "Hisaab <noreply@hisaab.app>";
-  if (!apiKey) return false;
-
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [params.to],
-        subject: params.subject,
-        html: params.html,
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
 }

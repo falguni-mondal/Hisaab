@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import {
   Cloud,
   CloudOff,
+  Eye,
+  EyeOff,
   LogOut,
   RefreshCw,
   ShieldCheck,
@@ -47,6 +49,7 @@ export function AuthSheet({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export function AuthSheet({
       void countPendingSyncRecords();
       setError(null);
       setConfirmDelete(false);
+      setShowPassword(false);
     }
     return unsub;
   }, [open]);
@@ -96,6 +100,7 @@ export function AuthSheet({
         void syncNow();
       }
       setPassword("");
+      setShowPassword(false);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -170,7 +175,7 @@ export function AuthSheet({
               <span className="text-ink-muted">Sync Status</span>
               <span className="font-semibold capitalize text-accent flex items-center gap-1.5">
                 {syncSnap.state === "offline" ? (
-                  <CloudOff className="h-3.5 w-3.5 text-warning" />
+                  <CloudOff className="h-3.5 w-3.5 text-pending" />
                 ) : (
                   <Cloud className="h-3.5 w-3.5" />
                 )}
@@ -208,7 +213,7 @@ export function AuthSheet({
               type="button"
               disabled={syncSnap.state === "syncing"}
               onClick={() => void syncNow()}
-              className="min-h-[46px] rounded-xl bg-accent text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="min-h-[46px] rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 className={cn(
@@ -332,18 +337,32 @@ export function AuthSheet({
 
           <label className="block space-y-1">
             <span className="text-xs font-medium text-ink-muted">Password</span>
-            <input
-              type="password"
-              required
-              minLength={8}
-              autoComplete={
-                mode === "signup" ? "new-password" : "current-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Min 8 characters"
-              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete={
+                  mode === "signup" ? "new-password" : "current-password"
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Min 8 characters"
+                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border pl-3.5 pr-11 text-sm text-ink"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink transition-colors cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </label>
 
           {error && <p className="text-xs font-semibold text-expense">{error}</p>}
@@ -351,7 +370,7 @@ export function AuthSheet({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-semibold cursor-pointer disabled:opacity-50"
           >
             {submitting
               ? "Please wait..."

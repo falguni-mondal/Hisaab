@@ -15,6 +15,7 @@ import { useWorkspaceStore } from "@/stores/workspace-store";
 import { NAV_ITEMS } from "@/components/shell/liquid-pill-nav";
 import type { AuthUser } from "@/components/shell/auth-sheet";
 import type { SyncState } from "@/lib/sync-engine";
+import { triggerHaptic } from "@/lib/capacitor-bridge";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
@@ -40,8 +41,14 @@ export function TopBar({
   const setTheme = useWorkspaceStore((s) => s.setTheme);
 
   const toggleTheme = () => {
+    void triggerHaptic("light");
     const isCurrentlyDark = document.documentElement.classList.contains("dark");
     setTheme(isCurrentlyDark ? "light" : "dark");
+  };
+
+  const handleTogglePrivacy = () => {
+    void triggerHaptic("light");
+    togglePrivacyBlur();
   };
 
   return (
@@ -73,7 +80,7 @@ export function TopBar({
             {syncState === "syncing" ? (
               <RefreshCw className="h-4 w-4 animate-spin" />
             ) : syncState === "offline" ? (
-              <CloudOff className="h-4 w-4 text-warning" />
+              <CloudOff className="h-4 w-4 text-pending" />
             ) : (
               <Cloud className="h-4 w-4" />
             )}
@@ -89,7 +96,7 @@ export function TopBar({
           {/* 1-Tap Privacy Blur Toggle */}
           <button
             type="button"
-            onClick={togglePrivacyBlur}
+            onClick={handleTogglePrivacy}
             aria-pressed={privacyBlur}
             aria-label={
               privacyBlur ? "Show rupee amounts" : "Blur rupee amounts"
@@ -122,15 +129,16 @@ export function TopBar({
             </button>
           )}
 
-          {/* Theme Toggle */}
+          {/* Theme Toggle (animated Sun ↔ Moon via Tailwind v4 @custom-variant dark) */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle color theme"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-border bg-surface text-ink hover:border-accent/50 transition-colors cursor-pointer"
+            title="Switch Light / Dark theme"
+            className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-border bg-surface text-ink hover:border-accent/50 transition-colors cursor-pointer overflow-hidden"
           >
-            <Sun className="h-4 w-4 hidden dark:block" />
-            <Moon className="h-4 w-4 block dark:hidden" />
+            <Sun className="h-4 w-4 transition-all duration-300 rotate-90 scale-0 opacity-0 dark:rotate-0 dark:scale-100 dark:opacity-100" />
+            <Moon className="absolute h-4 w-4 transition-all duration-300 rotate-0 scale-100 opacity-100 dark:-rotate-90 dark:scale-0 dark:opacity-0" />
           </button>
 
           {/* Preferences & Vault */}

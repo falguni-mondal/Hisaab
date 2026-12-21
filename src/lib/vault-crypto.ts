@@ -4,6 +4,7 @@ import { getLocalDb } from "@/lib/dexie";
 
 const PBKDF2_ITERATIONS = 120_000;
 export const PIN_META_KEY = "hisaab-pin-hash";
+export const PIN_ACTIVE_FLAG_KEY = "hisaab-pin-active";
 
 interface StoredPinHash {
   salt: string;
@@ -52,6 +53,28 @@ const VAULT_TABLE_NAMES = [
   "tripExpenses",
 ] as const;
 
+function syncPinFlag(active: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (active) {
+      localStorage.setItem(PIN_ACTIVE_FLAG_KEY, "1");
+    } else {
+      localStorage.removeItem(PIN_ACTIVE_FLAG_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasLocalPinSync(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(PIN_ACTIVE_FLAG_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function randomBytes(length: number): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(new ArrayBuffer(length));
   crypto.getRandomValues(bytes);
@@ -99,7 +122,9 @@ async function deriveKeyMaterial(secret: string): Promise<CryptoKey> {
 
 export async function hasLocalPin(): Promise<boolean> {
   const rec = await getLocalDb().appMeta.get(PIN_META_KEY);
-  return Boolean(rec?.value);
+  const active = Boolean(rec?.value);
+  syncPinFlag(active);
+  return active;
 }
 
 export async function setLocalPin(pin: string): Promise<void> {
@@ -130,6 +155,7 @@ export async function setLocalPin(pin: string): Promise<void> {
     value: JSON.stringify(stored),
     updatedAt: Date.now(),
   });
+  syncPinFlag(true);
 }
 
 export async function verifyLocalPin(pin: string): Promise<boolean> {
@@ -157,6 +183,7 @@ export async function verifyLocalPin(pin: string): Promise<boolean> {
 
 export async function clearLocalPin(): Promise<void> {
   await getLocalDb().appMeta.delete(PIN_META_KEY);
+  syncPinFlag(false);
 }
 
 /* ========================= ENCRYPTED JSON VAULT ========================= */

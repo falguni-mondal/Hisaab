@@ -6,6 +6,7 @@ import { getLocalDb } from "@/lib/dexie";
 import type { ModuleId, NumberingLocale, Paise } from "@/types/hisaab";
 
 export type ThemeMode = "light" | "dark" | "system";
+export const THEME_MIRROR_KEY = "hisaab-theme";
 
 export interface BridgeIntent {
   id: string;
@@ -13,6 +14,15 @@ export interface BridgeIntent {
   amountPaise: Paise;
   note: string;
   source: "calculator";
+}
+
+function mirrorThemeSync(theme: ThemeMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(THEME_MIRROR_KEY, theme);
+  } catch {
+    // Ignore restricted storage environments
+  }
 }
 
 const dexieStateStorage: StateStorage = {
@@ -88,7 +98,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       togglePrivacyBlur: () =>
         set((state) => ({ privacyBlur: !state.privacyBlur })),
       setLocale: (locale) => set({ locale }),
-      setTheme: (theme) => set({ theme }),
+      setTheme: (theme) => {
+        mirrorThemeSync(theme);
+        set({ theme });
+      },
       setActiveWalletId: (activeWalletId) => set({ activeWalletId }),
       setActiveBookId: (activeBookId) => set({ activeBookId }),
       setActiveTripId: (activeTripId) => set({ activeTripId }),
@@ -108,7 +121,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     {
       name: "hisaab-workspace-v1",
       storage: createJSONStorage(() => dexieStateStorage),
-      // Never persist transient modal locks or one-shot bridge intents
+      onRehydrateStorage: () => (state) => {
+        if (state?.theme) {
+          mirrorThemeSync(state.theme);
+        }
+      },
       partialize: (state) => ({
         activeTab: state.activeTab,
         privacyBlur: state.privacyBlur,
