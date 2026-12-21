@@ -1,15 +1,23 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { useSmoothScroll } from "@/components/providers/smooth-scroll-provider";
 import { LiquidPillNav, NAV_ITEMS } from "@/components/shell/liquid-pill-nav";
 import { TopBar } from "@/components/shell/top-bar";
 import { SettingsSheet } from "@/components/shell/settings-sheet";
+import { BridgeReceiverSheet } from "@/components/shell/bridge-receiver-sheet";
+import { AuthSheet, type AuthUser } from "@/components/shell/auth-sheet";
 import {
   PinLockOverlay,
   usePinLockState,
 } from "@/components/shell/pin-lock-overlay";
+import { apiFetch } from "@/lib/api-fetch";
+import {
+  subscribeSyncStatus,
+  syncNow,
+  type SyncState,
+} from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { ModuleId } from "@/types/hisaab";
 import { CalculatorModule } from "@/modules/calculator/calculator-module";
@@ -27,8 +35,60 @@ export function WorkspaceShell() {
   const scrollPositionsRef = useRef<Partial<Record<ModuleId, number>>>({});
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>("idle");
+  const lastForegroundSyncRef = useRef<number>(0);
+
   const { pinEnabled, locked, unlock, lockNow, refreshPinState } =
     usePinLockState();
+
+  // Check session on app-open & run initial delta sync if authenticated
+  useEffect(() => {
+    const unsub = subscribeSyncStatus((snap) => setSyncState(snap.state));
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await apiFetch<{ user?: AuthUser | null }>(
+          "/api/auth/get-session"
+        );
+        if (!cancelled && res?.user) {
+          setUser(res.user);
+          void syncNow();
+        }
+      } catch {
+        // Offline or unauthenticated — stay cleanly in local-first mode
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, []);
+
+  // Foreground & reconnect delta sync (throttled to >= 30s; zero background polling)
+  useEffect(() => {
+    if (!user) return;
+
+    const triggerForegroundSync = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastForegroundSyncRef.current < 30_000) return;
+      lastForegroundSyncRef.current = now;
+      void syncNow();
+    };
+
+    const handleOnline = () => void syncNow();
+
+    document.addEventListener("visibilitychange", triggerForegroundSync);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", triggerForegroundSync);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [user]);
 
   const handleSelectTab = (nextTab: ModuleId) => {
     if (nextTab === activeTab) return;
@@ -52,6 +112,9 @@ export function WorkspaceShell() {
           pinEnabled={pinEnabled}
           onLockNow={lockNow}
           onOpenSettings={() => setSettingsOpen(true)}
+          user={user}
+          syncState={syncState}
+          onOpenAuth={() => setAuthOpen(true)}
         />
 
         {/* Keep-Alive Mounted Modules (All 6 Live) */}
@@ -90,6 +153,15 @@ export function WorkspaceShell() {
         pinEnabled={pinEnabled}
         onPinChanged={refreshPinState}
       />
+
+      <AuthSheet
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        user={user}
+        onAuthChanged={setUser}
+      />
+
+      <BridgeReceiverSheet />
 
       <PinLockOverlay locked={locked} onUnlock={unlock} />
     </div>

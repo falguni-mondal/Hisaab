@@ -8,9 +8,8 @@ import { FinancialModes } from "@/modules/calculator/financial-modes";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import type { ModuleId, Paise } from "@/types/hisaab";
+import type { Paise } from "@/types/hisaab";
 
 type CalcSubTab = "tape" | "cash" | "financial";
 
@@ -20,23 +19,18 @@ export function CalculatorModule() {
     paise: Paise;
     label: string;
   } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
+  const dispatchBridge = useWorkspaceStore((s) => s.dispatchBridge);
 
-  const handleDispatch = async (target: ModuleId) => {
-    if (!sendPayload) return;
-    // Copy exact amount cleanly; Phase 11 wires direct form auto-fill per module
-    try {
-      await navigator.clipboard.writeText((sendPayload.paise / 100).toFixed(2));
-    } catch {
-      // Ignore clipboard permission denials
-    }
+  const handleDispatch = (target: "wallet" | "debt" | "chanda" | "trip") => {
+    if (!sendPayload || sendPayload.paise <= 0) return;
+    const payload = sendPayload;
     setSendPayload(null);
-    setActiveTab(target);
-    setToast(
-      `Ready in ${target.toUpperCase()} (${formatCurrency(sendPayload.paise)} copied)`
-    );
-    setTimeout(() => setToast(null), 2600);
+    dispatchBridge({
+      target,
+      amountPaise: payload.paise,
+      note: payload.label,
+      source: "calculator",
+    });
   };
 
   const modes: { id: CalcSubTab; label: string; icon: typeof Calculator }[] = [
@@ -81,13 +75,7 @@ export function CalculatorModule() {
         </div>
       </div>
 
-      {toast && (
-        <div className="rounded-xl bg-accent/15 border border-accent/30 px-3.5 py-2 text-xs font-medium text-accent">
-          {toast}
-        </div>
-      )}
-
-      {/* Keep all 3 sub-modes mounted so switching between Cash Counter & Tape never resets state */}
+      {/* Keep all 3 sub-modes mounted so switching never resets state */}
       <div className={cn(subTab === "tape" ? "block" : "hidden")}>
         <PaperTape
           onSendAmount={(paise, label) => setSendPayload({ paise, label })}
@@ -113,7 +101,7 @@ export function CalculatorModule() {
         {sendPayload && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-canvas border border-border p-4 text-center">
-              <p className="text-xs text-ink-muted">Amount to send</p>
+              <p className="text-xs text-ink-muted">Amount to pre-fill</p>
               <PrivacyAmount
                 paise={sendPayload.paise}
                 className="text-2xl font-bold text-accent mt-1"
@@ -132,7 +120,7 @@ export function CalculatorModule() {
                 <button
                   key={dest.id}
                   type="button"
-                  onClick={() => void handleDispatch(dest.id)}
+                  onClick={() => handleDispatch(dest.id)}
                   className="min-h-[48px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink cursor-pointer"
                 >
                   {dest.label}

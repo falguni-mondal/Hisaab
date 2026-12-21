@@ -3,9 +3,17 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { getLocalDb } from "@/lib/dexie";
-import type { ModuleId, NumberingLocale } from "@/types/hisaab";
+import type { ModuleId, NumberingLocale, Paise } from "@/types/hisaab";
 
 export type ThemeMode = "light" | "dark" | "system";
+
+export interface BridgeIntent {
+  id: string;
+  target: "wallet" | "debt" | "chanda" | "trip";
+  amountPaise: Paise;
+  note: string;
+  source: "calculator";
+}
 
 const dexieStateStorage: StateStorage = {
   getItem: async (name: string): Promise<string | null> => {
@@ -48,6 +56,7 @@ interface WorkspaceState {
   activeBookId: string | null;
   activeTripId: string | null;
   openSheetCount: number;
+  bridgeIntent: BridgeIntent | null;
 
   setActiveTab: (tab: ModuleId) => void;
   togglePrivacyBlur: () => void;
@@ -58,6 +67,8 @@ interface WorkspaceState {
   setActiveTripId: (id: string | null) => void;
   acquireScrollLock: () => void;
   releaseScrollLock: () => void;
+  dispatchBridge: (intent: Omit<BridgeIntent, "id">) => void;
+  clearBridgeIntent: () => void;
 }
 
 export const useWorkspaceStore = create<WorkspaceState>()(
@@ -71,6 +82,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       activeBookId: null,
       activeTripId: null,
       openSheetCount: 0,
+      bridgeIntent: null,
 
       setActiveTab: (activeTab) => set({ activeTab }),
       togglePrivacyBlur: () =>
@@ -86,11 +98,17 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set((state) => ({
           openSheetCount: Math.max(0, state.openSheetCount - 1),
         })),
+      dispatchBridge: (intent) =>
+        set({
+          activeTab: intent.target,
+          bridgeIntent: { ...intent, id: crypto.randomUUID() },
+        }),
+      clearBridgeIntent: () => set({ bridgeIntent: null }),
     }),
     {
       name: "hisaab-workspace-v1",
       storage: createJSONStorage(() => dexieStateStorage),
-      // Never persist transient modal lock count across reloads
+      // Never persist transient modal locks or one-shot bridge intents
       partialize: (state) => ({
         activeTab: state.activeTab,
         privacyBlur: state.privacyBlur,

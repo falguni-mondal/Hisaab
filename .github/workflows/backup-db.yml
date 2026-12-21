@@ -1,0 +1,34 @@
+name: Weekly Encrypted Neon Backup
+
+on:
+  schedule:
+    - cron: "0 20 * * 0" # Every Sunday 20:00 UTC (Monday 01:30 IST)
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client & OpenSSL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client openssl
+
+      - name: Dump & Encrypt Neon Database
+        env:
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          STAMP=$(date -u +%Y-%m-%d_%H%M)
+          FILE="hisaab-backup-${STAMP}.sql.gz.enc"
+          pg_dump "$DATABASE_URL_DIRECT" --no-owner --no-acl | gzip | \
+            openssl enc -aes-256-cbc -pbkdf2 -iter 250000 -salt -pass env:BACKUP_ENCRYPTION_KEY -out "$FILE"
+          echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
+
+      - name: Upload Encrypted Backup Artifact (90-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 90
+          if-no-files-found: error

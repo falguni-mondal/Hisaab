@@ -1,20 +1,38 @@
 "use client";
 
-import { Eye, EyeOff, Lock, Moon, Settings2, Sun } from "lucide-react";
+import {
+  Cloud,
+  CloudOff,
+  Eye,
+  EyeOff,
+  Lock,
+  Moon,
+  RefreshCw,
+  Settings2,
+  Sun,
+} from "lucide-react";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { NAV_ITEMS } from "@/components/shell/liquid-pill-nav";
+import type { AuthUser } from "@/components/shell/auth-sheet";
+import type { SyncState } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
   pinEnabled: boolean;
   onLockNow: () => void;
   onOpenSettings: () => void;
+  user: AuthUser | null;
+  syncState: SyncState;
+  onOpenAuth: () => void;
 }
 
 export function TopBar({
   pinEnabled,
   onLockNow,
   onOpenSettings,
+  user,
+  syncState,
+  onOpenAuth,
 }: TopBarProps) {
   const activeTab = useWorkspaceStore((s) => s.activeTab);
   const privacyBlur = useWorkspaceStore((s) => s.privacyBlur);
@@ -39,12 +57,43 @@ export function TopBar({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {/* Cloud Sync / Account Trigger */}
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            aria-label={user ? "Cloud sync status" : "Sign in for cloud sync"}
+            title={user ? `Signed in as ${user.email}` : "Optional Cloud Sync"}
+            className={cn(
+              "min-h-[44px] px-2.5 sm:px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
+              user
+                ? "border-accent/40 bg-accent/10 text-accent"
+                : "border-border bg-surface text-ink-muted hover:text-ink hover:border-accent/50"
+            )}
+          >
+            {syncState === "syncing" ? (
+              <RefreshCw className="h-4 w-4 animate-spin" />
+            ) : syncState === "offline" ? (
+              <CloudOff className="h-4 w-4 text-warning" />
+            ) : (
+              <Cloud className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">
+              {user
+                ? syncState === "syncing"
+                  ? "Syncing"
+                  : "Synced"
+                : "Cloud Sync"}
+            </span>
+          </button>
+
           {/* 1-Tap Privacy Blur Toggle */}
           <button
             type="button"
             onClick={togglePrivacyBlur}
             aria-pressed={privacyBlur}
-            aria-label={privacyBlur ? "Show rupee amounts" : "Blur rupee amounts"}
+            aria-label={
+              privacyBlur ? "Show rupee amounts" : "Blur rupee amounts"
+            }
             title={privacyBlur ? "Privacy Blur: ON" : "Privacy Blur: OFF"}
             className={cn(
               "min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer",

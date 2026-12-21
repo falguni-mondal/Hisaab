@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowRight,
+  ArrowUpRight,
   BarChart3,
   Coins,
   FileText,
@@ -27,17 +28,20 @@ import {
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { pushTripTransferToUdhaar } from "@/lib/cross-module-bridges";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
   buildTripWhatsAppSummaryUrl,
   buildUpiPayUri,
   computeTripAnalytics,
   TRIP_CATEGORIES,
+  type SettlementTransfer,
 } from "@/modules/trip/settlement-engine";
 import { exportTripPdf } from "@/modules/trip/trip-exports";
 import { ExpenseSheet } from "@/modules/trip/expense-sheet";
 import { cn } from "@/lib/utils";
 import type {
+  DebtDirection,
   Paise,
   Trip,
   TripExpense,
@@ -47,6 +51,7 @@ import type {
 
 export function TripModule() {
   const locale = useWorkspaceStore((s) => s.locale);
+  const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
 
   const trips = useLiveQuery(async () => {
     const all = await getLocalDb().trips.toArray();
@@ -106,6 +111,11 @@ export function TripModule() {
   const [kittySheetOpen, setKittySheetOpen] = useState(false);
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
+
+  // Push to Udhaar Bridge State
+  const [pushTarget, setPushTarget] = useState<SettlementTransfer | null>(null);
+  const [pushDirection, setPushDirection] = useState<DebtDirection>("receive");
+  const [pushToast, setPushToast] = useState<string | null>(null);
 
   // Trip Form
   const [tTitle, setTTitle] = useState("");
@@ -429,7 +439,9 @@ export function TripModule() {
                 </div>
               ) : (
                 <div className="rounded-xl bg-canvas p-3">
-                  <div className="text-[11px] text-ink-muted">Transfers Needed</div>
+                  <div className="text-[11px] text-ink-muted">
+                    Transfers Needed
+                  </div>
                   <div className="font-mono text-base font-bold text-ink mt-0.5">
                     {analytics.transfers.length}
                   </div>
@@ -664,7 +676,7 @@ export function TripModule() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <PrivacyAmount
                             paise={t.amount}
                             className="text-sm font-bold text-accent"
@@ -682,6 +694,19 @@ export function TripModule() {
                               <Smartphone className="h-3.5 w-3.5" />
                               UPI Pay
                             </a>
+                          )}
+                          {!t.isKittyRefund && !t.isKittyTopUp && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPushDirection("receive");
+                                setPushTarget(t);
+                              }}
+                              className="min-h-[36px] px-2.5 rounded-lg bg-surface border border-border hover:border-accent text-[11px] font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowUpRight className="h-3.5 w-3.5 text-accent" />
+                              Push to Udhaar
+                            </button>
                           )}
                         </div>
                       </div>
@@ -879,7 +904,10 @@ export function TripModule() {
           description={`${activeTrip.title} · Add UPI IDs for 1-tap settlement`}
         >
           <div className="space-y-4">
-            <form onSubmit={(e) => void handleAddMember(e)} className="space-y-2.5">
+            <form
+              onSubmit={(e) => void handleAddMember(e)}
+              className="space-y-2.5"
+            >
               <input
                 type="text"
                 required
@@ -953,7 +981,10 @@ export function TripModule() {
           description={`Deposited: ₹${(analytics.kittyDeposited / 100).toFixed(0)} · Spent: ₹${(analytics.kittySpent / 100).toFixed(0)}`}
         >
           <div className="space-y-4">
-            <form onSubmit={(e) => void handleAddDeposit(e)} className="space-y-3">
+            <form
+              onSubmit={(e) => void handleAddDeposit(e)}
+              className="space-y-3"
+            >
               <div className="grid grid-cols-2 gap-2.5">
                 <select
                   value={kMemberId || safeMembers[0]?.id || ""}
@@ -1044,6 +1075,119 @@ export function TripModule() {
           members={safeMembers}
           editingExpense={editingExpense}
         />
+      )}
+
+      {/* Push-to-Udhaar Toast */}
+      {pushToast && (
+        <div className="fixed bottom-24 md:bottom-6 right-4 z-40 rounded-xl bg-ink text-surface px-4 py-2.5 text-xs font-semibold shadow-lg flex items-center gap-3">
+          <span>{pushToast}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setPushToast(null);
+              setActiveTab("debt");
+            }}
+            className="underline text-accent cursor-pointer"
+          >
+            Open Udhaar
+          </button>
+        </div>
+      )}
+
+      {/* Push Unpaid Due to Udhaar Confirmation Sheet */}
+      {activeTrip && (
+        <BottomSheet
+          open={pushTarget !== null}
+          onClose={() => setPushTarget(null)}
+          title="Push Unpaid Due to Udhaar"
+          description={
+            pushTarget
+              ? `${pushTarget.fromName} → ${pushTarget.toName}`
+              : undefined
+          }
+        >
+          {pushTarget && (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-canvas border border-border p-3.5 text-center">
+                <p className="text-xs text-ink-muted">Settlement Amount</p>
+                <PrivacyAmount
+                  paise={pushTarget.amount}
+                  className="text-xl font-bold text-accent mt-0.5"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-ink-muted">
+                  Record in your Udhaar Ledger as:
+                </span>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPushDirection("receive")}
+                    className={cn(
+                      "min-h-[44px] px-3.5 rounded-xl border text-left text-xs font-semibold cursor-pointer",
+                      pushDirection === "receive"
+                        ? "bg-income/12 border-income text-income"
+                        : "bg-canvas border-border text-ink"
+                    )}
+                  >
+                    To Receive from {pushTarget.fromName} (they owe you)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPushDirection("pay")}
+                    className={cn(
+                      "min-h-[44px] px-3.5 rounded-xl border text-left text-xs font-semibold cursor-pointer",
+                      pushDirection === "pay"
+                        ? "bg-expense/12 border-expense text-expense"
+                        : "bg-canvas border-border text-ink"
+                    )}
+                  >
+                    To Pay to {pushTarget.toName} (you owe them)
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const counterpartyId =
+                    pushDirection === "receive"
+                      ? pushTarget.fromId
+                      : pushTarget.toId;
+                  const counterpartyName =
+                    pushDirection === "receive"
+                      ? pushTarget.fromName
+                      : pushTarget.toName;
+                  const member = safeMembers.find(
+                    (m) => m.id === counterpartyId
+                  );
+
+                  const res = await pushTripTransferToUdhaar({
+                    trip: activeTrip,
+                    transfer: pushTarget,
+                    direction: pushDirection,
+                    counterpartyMember: member,
+                    counterpartyName,
+                  });
+
+                  setPushTarget(null);
+                  setPushToast(
+                    res.status === "already_exists"
+                      ? `Already in Udhaar for ${res.contactName}`
+                      : res.status === "updated"
+                        ? `Updated Udhaar entry for ${res.contactName}`
+                        : `Pushed to Udhaar for ${res.contactName}`
+                  );
+                  window.setTimeout(() => setPushToast(null), 4000);
+                }}
+                className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold cursor-pointer"
+              >
+                Confirm Push to Udhaar
+              </button>
+            </div>
+          )}
+        </BottomSheet>
       )}
     </section>
   );

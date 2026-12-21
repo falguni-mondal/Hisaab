@@ -1,0 +1,164 @@
+import { NextResponse } from "next/server";
+import { and, eq, gt, sql } from "drizzle-orm";
+import { z } from "zod";
+import { auth } from "@/lib/auth";
+import { db } from "@/db";
+import { syncRecords } from "@/db/schema";
+import { checkRateLimit, getClientIp } from "@/lib/security";
+
+export const SYNCABLE_TABLE_NAMES = [
+  "wallets",
+  "walletTransactions",
+  "walletBudgets",
+  "recurringRules",
+  "businessProfiles",
+  "clients",
+  "products",
+  "invoices",
+  "debtContacts",
+  "debtEntries",
+  "debtPayments",
+  "calcTapes",
+  "chandaBooks",
+  "chandaEntries",
+  "chandaMembers",
+  "chandaMembershipPayments",
+  "chandaAuditLogs",
+  "trips",
+  "tripMembers",
+  "tripKittyDeposits",
+  "tripExpenses",
+] as const;
+
+const syncItemSchema = z.object({
+  tableName: z.enum(SYNCABLE_TABLE_NAMES),
+  id: z.string().min(1).max(128),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+  deletedAt: z.number().int().nonnegative().nullable(),
+  payload: z.record(z.string(), z.unknown()),
+});
+
+const syncRequestSchema = z.object({
+  lastSyncAt: z.number().int().nonnegative().default(0),
+  changes: z.array(syncItemSchema).max(1000).default([]),
+});
+
+function extractPrimaryPaise(payload: Record<string, unknown>): number {
+  const candidates = [
+    payload.amount,
+    payload.grandTotal,
+    payload.principalAmount,
+    payload.paidAmount,
+    payload.totalAmount,
+    payload.openingCapital,
+  ];
+  for (const val of candidates) {
+    if (typeof val === "number" && Number.isSafeInteger(val)) {
+      return val;
+    }
+  }
+  return 0;
+}
+
+export async function POST(request: Request) {
+  try {
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
+
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userId = session.user.id;
+    const rl = await checkRateLimit({
+      key: `sync:${userId}:${getClientIp(request)}`,
+      limit: 60,
+      windowSec: 60,
+    });
+
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sync requests. Please wait a moment." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rl.retryAfterSec) },
+        }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const parsed = syncRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid sync payload", issues: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const { lastSyncAt, changes } = parsed.data;
+    const serverTime = Date.now();
+
+    // 1. Atomic ACID LWW upsert for all incoming client mutations
+    if (changes.length > 0) {
+      await db.transaction(async (tx) => {
+        for (const item of changes) {
+          const amountPaise = extractPrimaryPaise(item.payload);
+          await tx
+            .insert(syncRecords)
+            .values({
+              userId,
+              tableName: item.tableName,
+              id: item.id,
+              payload: item.payload,
+              amountPaise,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              deletedAt: item.deletedAt,
+            })
+            .onConflictDoUpdate({
+              target: [syncRecords.userId, syncRecords.tableName, syncRecords.id],
+              set: {
+                payload: sql`excluded.payload`,
+                amountPaise: sql`excluded.amount_paise`,
+                updatedAt: sql`excluded.updated_at`,
+                deletedAt: sql`excluded.deleted_at`,
+              },
+              where: sql`excluded.updated_at >= ${syncRecords.updatedAt}`,
+            });
+        }
+      });
+    }
+
+    // 2. Single indexed delta pull for changes newer than client's lastSyncAt
+    const deltas = await db
+      .select({
+        tableName: syncRecords.tableName,
+        id: syncRecords.id,
+        payload: syncRecords.payload,
+        createdAt: syncRecords.createdAt,
+        updatedAt: syncRecords.updatedAt,
+        deletedAt: syncRecords.deletedAt,
+      })
+      .from(syncRecords)
+      .where(
+        and(
+          eq(syncRecords.userId, userId),
+          gt(syncRecords.updatedAt, lastSyncAt)
+        )
+      );
+
+    return NextResponse.json({
+      serverTime,
+      pushedCount: changes.length,
+      deltas,
+    });
+  } catch (err) {
+    console.error("[/api/sync] error:", err);
+    return NextResponse.json(
+      { error: "Sync failed. Please try again." },
+      { status: 500 }
+    );
+  }
+}
