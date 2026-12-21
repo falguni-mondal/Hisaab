@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { db } from "@/db";
+import { getAuth } from "@/lib/auth";
+import { getDb } from "@/db";
 import { syncRecords } from "@/db/schema";
 import { checkRateLimit, getClientIp } from "@/lib/security";
 import { corsPreflight, withCors } from "@/lib/cors";
@@ -68,6 +68,7 @@ export async function OPTIONS(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = getAuth();
     const session = await auth.api.getSession({
       headers: request.headers,
     });
@@ -113,35 +114,44 @@ export async function POST(request: Request) {
 
     const { lastSyncAt, changes } = parsed.data;
     const serverTime = Date.now();
+    const db = getDb();
 
+    // Deduplicate incoming batch by (tableName, id) keeping newest updatedAt
+    // so a single atomic bulk ON CONFLICT DO UPDATE never hits duplicate-row error.
     if (changes.length > 0) {
-      await db.transaction(async (tx) => {
-        for (const item of changes) {
-          const amountPaise = extractPrimaryPaise(item.payload);
-          await tx
-            .insert(syncRecords)
-            .values({
-              userId,
-              tableName: item.tableName,
-              id: item.id,
-              payload: item.payload,
-              amountPaise,
-              createdAt: item.createdAt,
-              updatedAt: item.updatedAt,
-              deletedAt: item.deletedAt,
-            })
-            .onConflictDoUpdate({
-              target: [syncRecords.userId, syncRecords.tableName, syncRecords.id],
-              set: {
-                payload: sql`excluded.payload`,
-                amountPaise: sql`excluded.amount_paise`,
-                updatedAt: sql`excluded.updated_at`,
-                deletedAt: sql`excluded.deleted_at`,
-              },
-              where: sql`excluded.updated_at >= ${syncRecords.updatedAt}`,
-            });
+      const deduped = new Map<string, (typeof changes)[number]>();
+      for (const item of changes) {
+        const key = `${item.tableName}:${item.id}`;
+        const prev = deduped.get(key);
+        if (!prev || item.updatedAt >= prev.updatedAt) {
+          deduped.set(key, item);
         }
-      });
+      }
+
+      const rows = Array.from(deduped.values()).map((item) => ({
+        userId,
+        tableName: item.tableName,
+        id: item.id,
+        payload: item.payload,
+        amountPaise: extractPrimaryPaise(item.payload),
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        deletedAt: item.deletedAt,
+      }));
+
+      await db
+        .insert(syncRecords)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [syncRecords.userId, syncRecords.tableName, syncRecords.id],
+          set: {
+            payload: sql`excluded.payload`,
+            amountPaise: sql`excluded.amount_paise`,
+            updatedAt: sql`excluded.updated_at`,
+            deletedAt: sql`excluded.deleted_at`,
+          },
+          where: sql`excluded.updated_at >= ${syncRecords.updatedAt}`,
+        });
     }
 
     const deltas = await db

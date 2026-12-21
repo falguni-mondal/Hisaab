@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { db } from "@/db";
+import { getAuth } from "@/lib/auth";
+import { getDb } from "@/db";
 import { publicShares } from "@/db/schema";
 import { checkRateLimit, getClientIp } from "@/lib/security";
 import { corsPreflight, withCors } from "@/lib/cors";
@@ -45,6 +45,7 @@ export async function GET(request: Request) {
     );
   }
 
+  const db = getDb();
   const rows = await db
     .select({
       id: publicShares.id,
@@ -95,6 +96,7 @@ export async function POST(request: Request) {
       );
     }
 
+    const auth = getAuth();
     const session = await auth.api.getSession({ headers: request.headers });
     const body = await request.json().catch(() => null);
     const parsed = createShareSchema.safeParse(body);
@@ -113,6 +115,7 @@ export async function POST(request: Request) {
     const id =
       parsed.data.id ?? crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
+    const db = getDb();
     await db
       .insert(publicShares)
       .values({
