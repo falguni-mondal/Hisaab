@@ -16,6 +16,7 @@ import type {
   InvoiceProduct,
   InvoiceTemplate,
   RecurringRule,
+  SavingsGoal,
   SyncableEntity,
   Trip,
   TripExpense,
@@ -31,6 +32,7 @@ export class HisaabDatabase extends Dexie {
   walletTransactions!: EntityTable<WalletTransaction, "id">;
   walletBudgets!: EntityTable<WalletBudget, "id">;
   recurringRules!: EntityTable<RecurringRule, "id">;
+  savingsGoals!: EntityTable<SavingsGoal, "id">;
 
   businessProfiles!: EntityTable<BusinessProfile, "id">;
   clients!: EntityTable<InvoiceClient, "id">;
@@ -99,6 +101,10 @@ export class HisaabDatabase extends Dexie {
 
     this.version(2).stores({
       invoiceTemplates: "id, name, updatedAt, deletedAt, syncStatus",
+    });
+
+    this.version(3).stores({
+      savingsGoals: "id, targetDate, updatedAt, deletedAt, syncStatus",
     });
   }
 }

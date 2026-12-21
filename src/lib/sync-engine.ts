@@ -9,6 +9,7 @@ export const SYNC_TABLES = [
   "walletTransactions",
   "walletBudgets",
   "recurringRules",
+  "savingsGoals",
   "businessProfiles",
   "clients",
   "products",

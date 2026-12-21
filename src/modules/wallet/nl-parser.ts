@@ -63,10 +63,52 @@ export interface ParsedQuickEntry {
   note: string;
 }
 
+const INCOME_VERB_WORDS = new Set([
+  "received",
+  "got",
+  "credited",
+  "earned",
+  "deposited",
+  "income",
+]);
+
+const EXPENSE_VERB_WORDS = new Set([
+  "spent",
+  "paid",
+  "debited",
+  "bought",
+  "expense",
+]);
+
+const NOISE_WORDS = new Set([
+  "rs",
+  "rs.",
+  "inr",
+  "rupees",
+  "rupee",
+  "on",
+  "for",
+  "via",
+  "by",
+  "from",
+  "to",
+  "at",
+  "in",
+  "of",
+  "spent",
+  "paid",
+  "received",
+  "got",
+  "credited",
+  "debited",
+  "bought",
+]);
+
 /**
- * Parses quick natural-language entries like:
+ * Parses quick natural-language or voice-transcribed entries like:
  * - "180 biryani food upi" -> Expense ₹180, Food, UPI, note "biryani"
- * - "+45000 salary bank"  -> Income ₹45,000, Salary, Bank
+ * - "spent 450 on petrol by card" -> Expense ₹450, Fuel/Transport, Card, note "petrol"
+ * - "+45000 salary bank" / "received 45000 salary" -> Income ₹45,000, Salary
  */
 export function parseQuickEntry(raw: string): ParsedQuickEntry | null {
   const trimmed = raw.trim();
@@ -79,7 +121,7 @@ export function parseQuickEntry(raw: string): ParsedQuickEntry | null {
   let amountTokenIndex = -1;
 
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
+    const t = tokens[i].replace(/^(?:rs\.?|inr)/i, "");
     if (/^[+-]?₹?\d[\d,]*(?:\.\d{1,2})?$/.test(t)) {
       if (t.startsWith("+")) explicitIncome = true;
       if (t.startsWith("-")) explicitExpense = true;
@@ -91,7 +133,18 @@ export function parseQuickEntry(raw: string): ParsedQuickEntry | null {
 
   if (amountPaise <= 0) return null;
 
-  const lowerTokens = tokens.map((t) => t.toLowerCase());
+  const lowerTokens = tokens.map((t) =>
+    t.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
+  );
+
+  if (!explicitIncome && !explicitExpense) {
+    if (lowerTokens.some((tok) => INCOME_VERB_WORDS.has(tok))) {
+      explicitIncome = true;
+    } else if (lowerTokens.some((tok) => EXPENSE_VERB_WORDS.has(tok))) {
+      explicitExpense = true;
+    }
+  }
+
   let paymentMode: PaymentMode = "upi";
   let modeTokenIndex = -1;
 
@@ -112,7 +165,8 @@ export function parseQuickEntry(raw: string): ParsedQuickEntry | null {
   }
 
   let matchedType: "income" | "expense" = explicitIncome ? "income" : "expense";
-  let matchedCategory = matchedType === "income" ? "Other Income" : "Other Expense";
+  let matchedCategory =
+    matchedType === "income" ? "Other Income" : "Other Expense";
 
   for (const rule of CATEGORY_KEYWORDS) {
     if (lowerTokens.some((tok) => rule.words.includes(tok))) {
@@ -125,7 +179,10 @@ export function parseQuickEntry(raw: string): ParsedQuickEntry | null {
   }
 
   const noteTokens = tokens.filter(
-    (_, idx) => idx !== amountTokenIndex && idx !== modeTokenIndex
+    (_, idx) =>
+      idx !== amountTokenIndex &&
+      idx !== modeTokenIndex &&
+      !NOISE_WORDS.has(lowerTokens[idx])
   );
 
   return {

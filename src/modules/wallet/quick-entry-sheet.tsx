@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Sparkles } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
 import { createSyncMeta, getLocalDb } from "@/lib/dexie";
@@ -12,6 +12,32 @@ import {
 } from "@/modules/wallet/nl-parser";
 import { cn } from "@/lib/utils";
 import type { Paise, PaymentMode, Wallet } from "@/types/hisaab";
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
 
 interface QuickEntrySheetProps {
   open: boolean;
@@ -36,6 +62,13 @@ export function QuickEntrySheet({
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    setVoiceSupported(Boolean(getSpeechRecognitionCtor()));
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -43,6 +76,10 @@ export function QuickEntrySheet({
       const alt = wallets.find((w) => w.id !== (defaultWalletId || wallets[0]?.id));
       setToWalletId(alt?.id || "");
       setError(null);
+    } else if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+      setListening(false);
     }
   }, [open, defaultWalletId, wallets]);
 
@@ -55,6 +92,44 @@ export function QuickEntrySheet({
     setCategory(parsed.category);
     setPaymentMode(parsed.paymentMode);
     setNote(parsed.note);
+  };
+
+  const toggleVoiceInput = () => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+      setListening(false);
+      return;
+    }
+
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+
+    const rec = new Ctor();
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i]?.[0]?.transcript ?? "";
+      }
+      if (transcript.trim()) {
+        handleNlChange(transcript.trim());
+      }
+    };
+    rec.onerror = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    rec.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -105,16 +180,42 @@ export function QuickEntrySheet({
       description="Type naturally (e.g., 180 biryani food upi) or fill fields below."
     >
       <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
-        {/* Natural-Language Quick Auto-Fill */}
-        <div className="relative">
-          <Sparkles className="h-4 w-4 text-accent absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={nlText}
-            onChange={(e) => handleNlChange(e.target.value)}
-            placeholder="Quick parse: 180 biryani food upi  or  +50000 salary bank"
-            className="w-full min-h-[44px] rounded-xl bg-accent/10 border border-accent/30 pl-10 pr-3 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
-          />
+        {/* Natural-Language & Voice Quick Auto-Fill */}
+        <div className="relative flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Sparkles className="h-4 w-4 text-accent absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={nlText}
+              onChange={(e) => handleNlChange(e.target.value)}
+              placeholder={
+                listening
+                  ? "Listening... say e.g. '180 biryani food upi'"
+                  : "Quick parse: 180 biryani food upi  or  +50000 salary bank"
+              }
+              className="w-full min-h-[44px] rounded-xl bg-accent/10 border border-accent/30 pl-10 pr-3 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
+            />
+          </div>
+          {voiceSupported && (
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              aria-label={listening ? "Stop voice input" : "Voice quick-add"}
+              title={listening ? "Stop listening" : "Speak entry (Voice Quick-Add)"}
+              className={cn(
+                "min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                listening
+                  ? "bg-expense text-white border-expense animate-pulse"
+                  : "bg-canvas border-border text-accent hover:border-accent/60"
+              )}
+            >
+              {listening ? (
+                <MicOff className="h-4 w-4" />
+              ) : (
+                <Mic className="h-4 w-4" />
+              )}
+            </button>
+          )}
         </div>
 
         {/* Type Segmented Control */}

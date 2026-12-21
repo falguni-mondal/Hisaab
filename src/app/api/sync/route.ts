@@ -12,6 +12,7 @@ export const SYNCABLE_TABLE_NAMES = [
   "walletTransactions",
   "walletBudgets",
   "recurringRules",
+  "savingsGoals",
   "businessProfiles",
   "clients",
   "products",

@@ -64,6 +64,16 @@ export interface RecurringRule extends SyncableEntity {
   lastTriggeredMonth?: string | null; // YYYY-MM
 }
 
+export interface SavingsGoal extends SyncableEntity {
+  title: string;
+  targetAmount: Paise;
+  savedAmount: Paise;
+  targetDate?: string | null; // YYYY-MM-DD
+  linkedWalletId?: string | null;
+  color: string;
+  note?: string;
+}
+
 /* ========================= 2. INVOICE ========================= */
 export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "overdue";
 export type InvoiceFontFamily = "sans" | "serif" | "mono";

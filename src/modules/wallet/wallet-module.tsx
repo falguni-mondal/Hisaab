@@ -10,7 +10,9 @@ import {
   FileText,
   List,
   Plus,
+  Target,
   Trash2,
+  Upload,
   Wallet as WalletIcon,
 } from "lucide-react";
 import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
@@ -19,7 +21,9 @@ import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { QuickEntrySheet } from "@/modules/wallet/quick-entry-sheet";
+import { SmartImportSheet } from "@/modules/wallet/smart-import-sheet";
 import { WalletAnalytics } from "@/modules/wallet/wallet-analytics";
+import { WalletGoalsAutopay } from "@/modules/wallet/wallet-goals-autopay";
 import {
   exportWalletCsv,
   exportWalletExcel,
@@ -34,8 +38,9 @@ export function WalletModule() {
   const setActiveWalletId = useWorkspaceStore((s) => s.setActiveWalletId);
   const locale = useWorkspaceStore((s) => s.locale);
 
-  const [view, setView] = useState<"ledger" | "analytics">("ledger");
+  const [view, setView] = useState<"ledger" | "analytics" | "goals">("ledger");
   const [entryOpen, setEntryOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [walletSheetOpen, setWalletSheetOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
   const [walletName, setWalletName] = useState("");
@@ -71,7 +76,16 @@ export function WalletModule() {
     useLiveQuery(
       () =>
         getLocalDb()
-          .recurringRules.filter((r) => !r.deletedAt && r.active)
+          .recurringRules.filter((r) => !r.deletedAt)
+          .toArray(),
+      []
+    ) ?? [];
+
+  const savingsGoals =
+    useLiveQuery(
+      () =>
+        getLocalDb()
+          .savingsGoals.filter((g) => !g.deletedAt)
           .toArray(),
       []
     ) ?? [];
@@ -232,13 +246,13 @@ export function WalletModule() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex bg-surface border border-border rounded-xl p-1">
             <button
               type="button"
               onClick={() => setView("ledger")}
               className={cn(
-                "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
+                "min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
                 view === "ledger" ? "bg-accent text-accent-fg" : "text-ink-muted"
               )}
             >
@@ -248,13 +262,33 @@ export function WalletModule() {
               type="button"
               onClick={() => setView("analytics")}
               className={cn(
-                "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
+                "min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
                 view === "analytics" ? "bg-accent text-accent-fg" : "text-ink-muted"
               )}
             >
               <BarChart3 className="h-3.5 w-3.5" /> Analytics
             </button>
+            <button
+              type="button"
+              onClick={() => setView("goals")}
+              className={cn(
+                "min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
+                view === "goals" ? "bg-accent text-accent-fg" : "text-ink-muted"
+              )}
+            >
+              <Target className="h-3.5 w-3.5" /> Goals
+            </button>
           </div>
+
+          <button
+            type="button"
+            disabled={wallets.length === 0}
+            onClick={() => setImportOpen(true)}
+            className="min-h-[44px] px-3 rounded-xl bg-surface border border-border text-ink text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:border-accent/50"
+          >
+            <Upload className="h-3.5 w-3.5 text-accent" />
+            <span className="hidden sm:inline">SMS / CSV</span>
+          </button>
 
           <button
             type="button"
@@ -386,8 +420,15 @@ export function WalletModule() {
               totalBalance={scopedBalance}
               transactions={transactions}
               budgets={budgets}
-              recurringRules={recurringRules}
+              recurringRules={recurringRules.filter((r) => r.active)}
               wallets={wallets}
+            />
+          ) : view === "goals" ? (
+            <WalletGoalsAutopay
+              wallets={wallets}
+              transactions={transactions}
+              recurringRules={recurringRules}
+              savingsGoals={savingsGoals}
             />
           ) : (
             <div className="rounded-2xl bg-surface border border-border overflow-hidden">
@@ -620,6 +661,14 @@ export function WalletModule() {
         onClose={() => setEntryOpen(false)}
         wallets={wallets}
         defaultWalletId={activeWalletId}
+      />
+
+      <SmartImportSheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        wallets={wallets}
+        defaultWalletId={activeWalletId}
+        existingTransactions={transactions}
       />
     </section>
   );
