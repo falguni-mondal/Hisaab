@@ -7,12 +7,15 @@ import {
   FileText,
   HandCoins,
   Plane,
+  TrendingUp,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { gsap } from "gsap";
 import { Flip } from "gsap/Flip";
+import { useNetWorthSummary } from "@/components/shell/net-worth-pulse";
 import { HisaabLogo } from "@/components/ui/hisaab-logo";
+import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { cn } from "@/lib/utils";
 import type { ModuleId } from "@/types/hisaab";
 
@@ -37,9 +40,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
 interface LiquidPillNavProps {
   activeTab: ModuleId;
   onSelectTab: (tab: ModuleId) => void;
+  onOpenPulse?: () => void;
 }
 
-export function LiquidPillNav({ activeTab, onSelectTab }: LiquidPillNavProps) {
+export function LiquidPillNav({
+  activeTab,
+  onSelectTab,
+  onOpenPulse,
+}: LiquidPillNavProps) {
+  const pulse = useNetWorthSummary();
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const desktopNavRef = useRef<HTMLElement | null>(null);
   const flipStateRef = useRef<Flip.FlipState | null>(null);
@@ -127,8 +136,28 @@ export function LiquidPillNav({ activeTab, onSelectTab }: LiquidPillNavProps) {
           })}
         </nav>
 
-        <div className="px-3 pt-4 border-t border-border text-[11px] text-ink-muted">
-          Offline-First · Local Vault
+        <div className="space-y-3 pt-3 border-t border-border">
+          {onOpenPulse && (
+            <button
+              type="button"
+              onClick={onOpenPulse}
+              className="w-full rounded-2xl bg-canvas border border-border hover:border-accent/50 px-3 py-2.5 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-accent">
+                <span className="flex items-center gap-1">
+                  <TrendingUp className="h-3 w-3" /> Net Worth
+                </span>
+                <span>Pulse →</span>
+              </div>
+              <PrivacyAmount
+                paise={pulse.netWorth}
+                className="font-display text-sm font-bold text-ink mt-0.5 block"
+              />
+            </button>
+          )}
+          <div className="px-3 text-[11px] text-ink-muted">
+            Offline-First · Local Vault
+          </div>
         </div>
       </aside>
 

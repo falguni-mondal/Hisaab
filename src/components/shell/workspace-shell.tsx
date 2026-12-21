@@ -9,6 +9,8 @@ import { SettingsSheet } from "@/components/shell/settings-sheet";
 import { QrTransferSheet } from "@/components/shell/qr-transfer-sheet";
 import { BridgeReceiverSheet } from "@/components/shell/bridge-receiver-sheet";
 import { AuthSheet, type AuthUser } from "@/components/shell/auth-sheet";
+import { CommandPalette } from "@/components/shell/command-palette";
+import { NetWorthPulseSheet } from "@/components/shell/net-worth-pulse";
 import {
   PinLockOverlay,
   usePinLockState,
@@ -38,12 +40,43 @@ export function WorkspaceShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pulseOpen, setPulseOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [syncState, setSyncState] = useState<SyncState>("idle");
   const lastForegroundSyncRef = useRef<number>(0);
 
   const { pinEnabled, locked, unlock, lockNow, refreshPinState } =
     usePinLockState();
+
+  // Global keyboard shortcut: Ctrl+K / Cmd+K (or '/' outside inputs) opens Command Palette
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (locked) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !(
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement ||
+          (e.target instanceof HTMLElement && e.target.isContentEditable)
+        )
+      ) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [locked]);
 
   // Check session on app-open & run initial delta sync if authenticated
   useEffect(() => {
@@ -107,7 +140,11 @@ export function WorkspaceShell() {
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
-      <LiquidPillNav activeTab={activeTab} onSelectTab={handleSelectTab} />
+      <LiquidPillNav
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onOpenPulse={() => setPulseOpen(true)}
+      />
 
       <div className="md:pl-60 min-h-dvh flex flex-col">
         <TopBar
@@ -115,6 +152,7 @@ export function WorkspaceShell() {
           onLockNow={lockNow}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenQrTransfer={() => setQrOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)}
           user={user}
           syncState={syncState}
           onOpenAuth={() => setAuthOpen(true)}
@@ -159,6 +197,24 @@ export function WorkspaceShell() {
         user={user}
         syncState={syncState}
         onOpenAuth={() => setAuthOpen(true)}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenPulse={() => setPulseOpen(true)}
+      />
+
+      <CommandPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelectTab={handleSelectTab}
+        onOpenPulse={() => setPulseOpen(true)}
+        onOpenQr={() => setQrOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <NetWorthPulseSheet
+        open={pulseOpen}
+        onClose={() => setPulseOpen(false)}
+        onNavigateTab={handleSelectTab}
+        onOpenSearch={() => setSearchOpen(true)}
       />
 
       <QrTransferSheet open={qrOpen} onClose={() => setQrOpen(false)} />

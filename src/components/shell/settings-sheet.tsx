@@ -10,7 +10,9 @@ import {
   EyeOff,
   Lock,
   RefreshCw,
+  Search,
   ShieldCheck,
+  TrendingUp,
   Upload,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
@@ -37,6 +39,8 @@ interface SettingsSheetProps {
   user?: AuthUser | null;
   syncState?: SyncState;
   onOpenAuth?: () => void;
+  onOpenSearch?: () => void;
+  onOpenPulse?: () => void;
 }
 
 export function SettingsSheet({
@@ -48,6 +52,8 @@ export function SettingsSheet({
   user = null,
   syncState = "idle",
   onOpenAuth,
+  onOpenSearch,
+  onOpenPulse,
 }: SettingsSheetProps) {
   const locale = useWorkspaceStore((s) => s.locale);
   const setLocale = useWorkspaceStore((s) => s.setLocale);
@@ -155,6 +161,38 @@ export function SettingsSheet({
       description="Numbering format, local PIN security, and AES-256 encrypted backups."
     >
       <div className="space-y-6">
+        {/* Quick Launch: Global Search & Net-Worth Pulse */}
+        {(onOpenSearch || onOpenPulse) && (
+          <div className="grid grid-cols-2 gap-2">
+            {onOpenSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSearch();
+                }}
+                className="min-h-[46px] rounded-2xl bg-canvas border border-border hover:border-accent/50 px-3 flex items-center justify-center gap-2 text-xs font-bold text-ink transition-colors cursor-pointer"
+              >
+                <Search className="h-4 w-4 text-accent" />
+                Global Search
+              </button>
+            )}
+            {onOpenPulse && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPulse();
+                }}
+                className="min-h-[46px] rounded-2xl bg-accent/10 border border-accent/30 hover:bg-accent/15 px-3 flex items-center justify-center gap-2 text-xs font-bold text-accent transition-colors cursor-pointer"
+              >
+                <TrendingUp className="h-4 w-4" />
+                Net-Worth Pulse
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Quick Account, Cloud Sync & Lock Controls */}
         {(onOpenAuth || (pinEnabled && onLockNow)) && (
           <section className="space-y-2">

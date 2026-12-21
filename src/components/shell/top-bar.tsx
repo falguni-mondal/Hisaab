@@ -9,6 +9,7 @@ import {
   Moon,
   QrCode,
   RefreshCw,
+  Search,
   Settings2,
   Sun,
 } from "lucide-react";
@@ -25,6 +26,7 @@ interface TopBarProps {
   onLockNow: () => void;
   onOpenSettings: () => void;
   onOpenQrTransfer: () => void;
+  onOpenSearch?: () => void;
   user: AuthUser | null;
   syncState: SyncState;
   onOpenAuth: () => void;
@@ -44,6 +46,7 @@ export function TopBar({
   onLockNow,
   onOpenSettings,
   onOpenQrTransfer,
+  onOpenSearch,
   user,
   syncState,
   onOpenAuth,
@@ -130,9 +133,26 @@ export function TopBar({
             </button>
           </div>
 
-          <span className="hidden md:inline font-display text-sm font-medium text-ink-muted truncate">
-            {NAV_ITEMS.find((i) => i.id === activeTab)?.label} Workspace
-          </span>
+          <div className="hidden md:flex items-center gap-3 min-w-0">
+            <span className="font-display text-sm font-medium text-ink-muted truncate">
+              {NAV_ITEMS.find((i) => i.id === activeTab)?.label} Workspace
+            </span>
+            {onOpenSearch && (
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                aria-label="Global Search (Ctrl+K)"
+                title="Global Search (Ctrl+K)"
+                className="min-h-[36px] px-3 rounded-xl border border-border bg-surface/90 hover:border-accent/50 text-xs text-ink-muted hover:text-ink flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Search className="h-3.5 w-3.5 text-accent" />
+                <span>Search anything...</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-canvas border border-border font-mono text-[10px]">
+                  Ctrl K
+                </kbd>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* RIGHT (MOBILE): Clean 3-Action Grouped Pill (QR, Privacy Eye, Preferences / Avatar) */}
