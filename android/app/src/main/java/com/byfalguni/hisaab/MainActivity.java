@@ -2,7 +2,9 @@ package com.byfalguni.hisaab;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -34,6 +36,7 @@ public class MainActivity extends BridgeActivity {
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
             webView.addJavascriptInterface(new AndroidPrintBridge(), "HisaabAndroidPrint");
+            webView.addJavascriptInterface(new AndroidAuthBridge(), "HisaabAndroidAuth");
             webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -92,6 +95,31 @@ public class MainActivity extends BridgeActivity {
                         "UTF-8",
                         null
                 );
+            });
+        }
+    }
+
+    private final class AndroidAuthBridge {
+        @JavascriptInterface
+        public void openExternalUrl(final String url) {
+            if (url == null) {
+                return;
+            }
+            final String trimmed = url.trim();
+            if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
+                    intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                    // No external browser handler available
+                }
             });
         }
     }

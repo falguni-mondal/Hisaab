@@ -118,8 +118,38 @@ export function WorkspaceShell() {
       }
     })();
 
+    const handleNativeAuthCallback = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ token?: string | null; error?: string | null }>
+      ).detail;
+      if (!detail?.token) return;
+      void (async () => {
+        try {
+          const res = await apiFetch<{ user?: AuthUser | null }>(
+            "/api/auth/get-session"
+          );
+          if (cancelled || !res?.user) return;
+          persistCachedAuthUser(res.user);
+          setUser(res.user);
+          setAuthOpen(false);
+          void syncNow({ userId: res.user.id });
+        } catch {
+          // Leave sheet open so user can retry
+        }
+      })();
+    };
+
+    window.addEventListener(
+      "hisaab:native-auth-callback",
+      handleNativeAuthCallback
+    );
+
     return () => {
       cancelled = true;
+      window.removeEventListener(
+        "hisaab:native-auth-callback",
+        handleNativeAuthCallback
+      );
       unsub();
     };
   }, []);

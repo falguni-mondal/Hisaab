@@ -3,6 +3,7 @@
 import {
   isCapacitorNative,
   registerNativeTokenBridge,
+  setStoredNativeToken,
 } from "@/lib/api-fetch";
 import {
   registerNativeFileExporter,
@@ -207,4 +208,44 @@ export async function initCapacitorBridge(): Promise<void> {
     }
     void App.minimizeApp();
   });
+
+  // 5. Native OAuth Deep Link Callback (com.byfalguni.hisaab://auth/callback?token=...)
+  const handleOAuthCallbackUrl = async (url?: string | null) => {
+    if (!url || !url.startsWith("com.byfalguni.hisaab://auth/callback")) {
+      return;
+    }
+    try {
+      const parsed = new URL(url);
+      const token = parsed.searchParams.get("token");
+      const error = parsed.searchParams.get("error");
+      if (token) {
+        await setStoredNativeToken(token);
+      }
+      window.dispatchEvent(
+        new CustomEvent("hisaab:native-auth-callback", {
+          detail: { token, error },
+        })
+      );
+    } catch {
+      window.dispatchEvent(
+        new CustomEvent("hisaab:native-auth-callback", {
+          detail: { token: null, error: "invalid_callback" },
+        })
+      );
+    }
+  };
+
+  await App.addListener("appUrlOpen", ({ url }) => {
+    void handleOAuthCallbackUrl(url);
+  });
+
+  // Handle cold-start deep link if Android killed the WebView while signing in via browser
+  try {
+    const launch = await App.getLaunchUrl();
+    if (launch?.url) {
+      await handleOAuthCallbackUrl(launch.url);
+    }
+  } catch {
+    // No launch URL
+  }
 }

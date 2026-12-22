@@ -116,6 +116,22 @@ export function AuthSheet({
 
   useEffect(() => {
     setIsNative(isCapacitorNative());
+    const onNativeAuthCallback = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ token?: string | null; error?: string | null }>
+      ).detail;
+      if (detail?.error && !detail?.token) {
+        setNotice(null);
+        setError("Google sign-in could not be completed. Please try again.");
+      }
+    };
+    window.addEventListener("hisaab:native-auth-callback", onNativeAuthCallback);
+    return () => {
+      window.removeEventListener(
+        "hisaab:native-auth-callback",
+        onNativeAuthCallback
+      );
+    };
   }, []);
 
   useEffect(() => {
@@ -159,6 +175,28 @@ export function AuthSheet({
     setNotice(null);
     setGoogleLoading(true);
     try {
+      if (isNative) {
+        const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(
+          /\/+$/,
+          ""
+        );
+        const mobileGoogleUrl = `${apiBase}/api/auth/mobile-google`;
+        const nativeAuthBridge = (
+          window as unknown as {
+            HisaabAndroidAuth?: { openExternalUrl?: (u: string) => void };
+          }
+        ).HisaabAndroidAuth;
+        if (nativeAuthBridge?.openExternalUrl) {
+          nativeAuthBridge.openExternalUrl(mobileGoogleUrl);
+        } else {
+          window.open(mobileGoogleUrl, "_system");
+        }
+        setNotice(
+          "Finish signing in with Google in your browser — you'll return to Hisaab automatically."
+        );
+        return;
+      }
+
       const callbackURL =
         typeof window !== "undefined" ? window.location.origin : "/";
       const res = await apiFetch<SocialSignInResponse>("/api/auth/sign-in/social", {
@@ -825,29 +863,25 @@ export function AuthSheet({
         </form>
       ) : (
         <div className="space-y-4">
-          {/* Continue with Google (Web / PWA; hidden inside native Android WebView) */}
-          {!isNative && (
-            <>
-              <button
-                type="button"
-                disabled={googleLoading || submitting}
-                onClick={() => void handleGoogleSignIn()}
-                className="w-full min-h-[46px] rounded-xl bg-surface border border-border hover:border-accent/60 text-ink text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <GoogleMark />
-                {googleLoading
-                  ? "Connecting to Google..."
-                  : "Continue with Google"}
-              </button>
+          {/* Continue with Google (Web, PWA & Android APK via system browser deep link) */}
+          <button
+            type="button"
+            disabled={googleLoading || submitting}
+            onClick={() => void handleGoogleSignIn()}
+            className="w-full min-h-[46px] rounded-xl bg-surface border border-border hover:border-accent/60 text-ink text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <GoogleMark />
+            {googleLoading
+              ? "Connecting to Google..."
+              : "Continue with Google"}
+          </button>
 
-              <div className="relative flex items-center justify-center">
-                <div className="absolute inset-x-0 border-t border-border" />
-                <span className="relative bg-surface px-3 text-[11px] text-ink-muted">
-                  or continue with email
-                </span>
-              </div>
-            </>
-          )}
+          <div className="relative flex items-center justify-center">
+            <div className="absolute inset-x-0 border-t border-border" />
+            <span className="relative bg-surface px-3 text-[11px] text-ink-muted">
+              or continue with email
+            </span>
+          </div>
 
           <form
             onSubmit={(e) => void handleSignInOrSignUp(e)}

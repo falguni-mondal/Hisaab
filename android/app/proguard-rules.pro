@@ -25,3 +25,6 @@
 -keepclassmembers class com.byfalguni.hisaab.MainActivity$AndroidPrintBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keepclassmembers class com.byfalguni.hisaab.MainActivity$AndroidAuthBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

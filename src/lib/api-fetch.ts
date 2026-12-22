@@ -119,7 +119,7 @@ async function getStoredNativeToken(): Promise<string | null> {
   return readFallbackToken();
 }
 
-async function setStoredNativeToken(token: string | null): Promise<void> {
+export async function setStoredNativeToken(token: string | null): Promise<void> {
   writeFallbackToken(token);
   await waitForNativeBridge();
   if (nativeTokenBridge) {
