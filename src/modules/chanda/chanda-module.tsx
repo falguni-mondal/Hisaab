@@ -949,8 +949,11 @@ export function ChandaModule() {
             {ui.pageTitle}
           </h1>
           {activeBook && (
-            <span className="rounded-full bg-accent/12 px-2.5 py-0.5 text-xs font-semibold text-accent">
-              {bookMeta.shortLabel}
+            <span
+              title={activeBook.title}
+              className="rounded-full bg-accent/12 px-2.5 py-0.5 text-xs font-semibold text-accent max-w-[200px] sm:max-w-xs truncate"
+            >
+              {activeBook.title}
             </span>
           )}
           {activeBook && availableYears.length > 1 ? (
