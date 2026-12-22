@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   FileText,
   List,
+  Pencil,
   Plus,
   Target,
   Trash2,
@@ -31,7 +32,7 @@ import {
   type PassbookRow,
 } from "@/modules/wallet/wallet-exports";
 import { cn } from "@/lib/utils";
-import type { Paise, Wallet, WalletType } from "@/types/hisaab";
+import type { Paise, Wallet, WalletTransaction, WalletType } from "@/types/hisaab";
 
 export function WalletModule() {
   const activeWalletId = useWorkspaceStore((s) => s.activeWalletId);
@@ -40,6 +41,7 @@ export function WalletModule() {
 
   const [view, setView] = useState<"ledger" | "analytics" | "goals">("ledger");
   const [entryOpen, setEntryOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<WalletTransaction | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [walletSheetOpen, setWalletSheetOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
@@ -218,6 +220,22 @@ export function WalletModule() {
       });
       setActiveWalletId(id);
     }
+    setWalletSheetOpen(false);
+  };
+
+  const handleDeleteWallet = async (w: Wallet) => {
+    if (
+      !window.confirm(
+        `Delete wallet "${w.name}"? Its past transactions will remain in your history unless deleted separately.`
+      )
+    ) {
+      return;
+    }
+    await softDeleteRecord(getLocalDb().wallets, w.id);
+    if (activeWalletId === w.id) {
+      setActiveWalletId(null);
+    }
+    setEditingWallet(null);
     setWalletSheetOpen(false);
   };
 
@@ -533,20 +551,35 @@ export function WalletModule() {
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <PrivacyAmount paise={runningBalance} className="text-ink-muted" />
                             </td>
-                            <td className="py-3 px-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void softDeleteRecord(
-                                    getLocalDb().walletTransactions,
-                                    tx.id
-                                  )
-                                }
-                                aria-label="Delete entry"
-                                className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingTransaction(tx);
+                                    setEntryOpen(true);
+                                  }}
+                                  aria-label="Edit entry"
+                                  title="Edit entry"
+                                  className="p-1.5 text-ink-muted hover:text-ink cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void softDeleteRecord(
+                                      getLocalDb().walletTransactions,
+                                      tx.id
+                                    )
+                                  }
+                                  aria-label="Delete entry"
+                                  title="Delete entry"
+                                  className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -590,16 +623,29 @@ export function WalletModule() {
                               className="text-[10px] text-ink-muted"
                             />
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void softDeleteRecord(getLocalDb().walletTransactions, tx.id)
-                            }
-                            aria-label="Delete entry"
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-ink-muted hover:text-expense"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTransaction(tx);
+                                setEntryOpen(true);
+                              }}
+                              aria-label="Edit entry"
+                              className="min-h-[36px] min-w-[32px] flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void softDeleteRecord(getLocalDb().walletTransactions, tx.id)
+                              }
+                              aria-label="Delete entry"
+                              className="min-h-[36px] min-w-[32px] flex items-center justify-center text-ink-muted hover:text-expense cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -657,20 +703,35 @@ export function WalletModule() {
             />
           </label>
 
-          <button
-            type="submit"
-            className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
-          >
-            {editingWallet ? "Update Wallet" : "Create Wallet"}
-          </button>
+          <div className="flex items-center gap-2">
+            {editingWallet && (
+              <button
+                type="button"
+                onClick={() => void handleDeleteWallet(editingWallet)}
+                className="min-h-[48px] px-4 rounded-2xl border border-expense/40 text-expense text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </button>
+            )}
+            <button
+              type="submit"
+              className="flex-1 min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
+            >
+              {editingWallet ? "Update Wallet" : "Create Wallet"}
+            </button>
+          </div>
         </form>
       </BottomSheet>
 
       <QuickEntrySheet
         open={entryOpen}
-        onClose={() => setEntryOpen(false)}
+        onClose={() => {
+          setEntryOpen(false);
+          setEditingTransaction(null);
+        }}
         wallets={wallets}
-        defaultWalletId={activeWalletId}
+        defaultWalletId={effectiveWalletId}
+        editingTransaction={editingTransaction}
       />
 
       <SmartImportSheet

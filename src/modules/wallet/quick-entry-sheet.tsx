@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Sparkles } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
-import { createSyncMeta, getLocalDb } from "@/lib/dexie";
+import { createSyncMeta, getLocalDb, touchSyncMeta } from "@/lib/dexie";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   parseQuickEntry,
 } from "@/modules/wallet/nl-parser";
-import { cn } from "@/lib/utils";
-import type { Paise, PaymentMode, Wallet } from "@/types/hisaab";
+import { cn, getLocalIsoDate } from "@/lib/utils";
+import type { Paise, PaymentMode, Wallet, WalletTransaction } from "@/types/hisaab";
 
 interface SpeechRecognitionEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -44,6 +44,7 @@ interface QuickEntrySheetProps {
   onClose: () => void;
   wallets: Wallet[];
   defaultWalletId: string | null;
+  editingTransaction?: WalletTransaction | null;
 }
 
 export function QuickEntrySheet({
@@ -51,6 +52,7 @@ export function QuickEntrySheet({
   onClose,
   wallets,
   defaultWalletId,
+  editingTransaction = null,
 }: QuickEntrySheetProps) {
   const [nlText, setNlText] = useState("");
   const [type, setType] = useState<"expense" | "income" | "transfer">("expense");
@@ -59,7 +61,7 @@ export function QuickEntrySheet({
   const [amountPaise, setAmountPaise] = useState<Paise>(0);
   const [category, setCategory] = useState<string>("Food");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("upi");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getLocalIsoDate());
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -72,16 +74,41 @@ export function QuickEntrySheet({
 
   useEffect(() => {
     if (open) {
-      setWalletId(defaultWalletId || wallets[0]?.id || "");
-      const alt = wallets.find((w) => w.id !== (defaultWalletId || wallets[0]?.id));
-      setToWalletId(alt?.id || "");
+      if (editingTransaction) {
+        setNlText("");
+        setType(
+          editingTransaction.type === "opening"
+            ? "income"
+            : editingTransaction.type
+        );
+        setWalletId(editingTransaction.walletId);
+        const alt = wallets.find((w) => w.id !== editingTransaction.walletId);
+        setToWalletId(editingTransaction.toWalletId || alt?.id || "");
+        setAmountPaise(editingTransaction.amount);
+        setCategory(editingTransaction.category || "Other");
+        setPaymentMode(editingTransaction.paymentMode);
+        setDate(editingTransaction.date || getLocalIsoDate());
+        setNote(editingTransaction.note || "");
+      } else {
+        const baseWallet = defaultWalletId || wallets[0]?.id || "";
+        setNlText("");
+        setType("expense");
+        setWalletId(baseWallet);
+        const alt = wallets.find((w) => w.id !== baseWallet);
+        setToWalletId(alt?.id || "");
+        setAmountPaise(0);
+        setCategory("Food");
+        setPaymentMode("upi");
+        setDate(getLocalIsoDate());
+        setNote("");
+      }
       setError(null);
     } else if (recognitionRef.current) {
       recognitionRef.current.stop();
       recognitionRef.current = null;
       setListening(false);
     }
-  }, [open, defaultWalletId, wallets]);
+  }, [open, editingTransaction, defaultWalletId, wallets]);
 
   const handleNlChange = (value: string) => {
     setNlText(value);
@@ -151,17 +178,34 @@ export function QuickEntrySheet({
       }
     }
 
-    await getLocalDb().walletTransactions.put({
-      ...createSyncMeta(),
-      walletId,
-      toWalletId: type === "transfer" ? toWalletId : null,
-      type,
-      amount: amountPaise,
-      category: type === "transfer" ? "Inter-Wallet Transfer" : category.trim() || "Other",
-      paymentMode,
-      note: note.trim(),
-      date,
-    });
+    const db = getLocalDb();
+    const resolvedCategory =
+      type === "transfer" ? "Inter-Wallet Transfer" : category.trim() || "Other";
+    if (editingTransaction) {
+      await db.walletTransactions.update(editingTransaction.id, {
+        walletId,
+        toWalletId: type === "transfer" ? toWalletId : null,
+        type,
+        amount: amountPaise,
+        category: resolvedCategory,
+        paymentMode,
+        note: note.trim(),
+        date,
+        ...touchSyncMeta(),
+      });
+    } else {
+      await db.walletTransactions.put({
+        ...createSyncMeta(),
+        walletId,
+        toWalletId: type === "transfer" ? toWalletId : null,
+        type,
+        amount: amountPaise,
+        category: resolvedCategory,
+        paymentMode,
+        note: note.trim(),
+        date,
+      });
+    }
 
     setNlText("");
     setAmountPaise(0);
@@ -176,11 +220,16 @@ export function QuickEntrySheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="New Wallet Entry"
-      description="Type naturally (e.g., 180 biryani food upi) or fill fields below."
+      title={editingTransaction ? "Edit Wallet Entry" : "New Wallet Entry"}
+      description={
+        editingTransaction
+          ? "Update amount, category, wallet, or date. Running balance recalculates automatically."
+          : "Type naturally (e.g., 180 biryani food upi) or fill fields below."
+      }
     >
       <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
         {/* Natural-Language & Voice Quick Auto-Fill */}
+        {!editingTransaction && (
         <div className="relative flex items-center gap-1.5">
           <div className="relative flex-1">
             <Sparkles className="h-4 w-4 text-accent absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -217,6 +266,7 @@ export function QuickEntrySheet({
             </button>
           )}
         </div>
+        )}
 
         {/* Type Segmented Control */}
         <div className="grid grid-cols-3 gap-1.5">
@@ -366,7 +416,7 @@ export function QuickEntrySheet({
           type="submit"
           className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
         >
-          Save Entry
+          {editingTransaction ? "Update Entry" : "Save Entry"}
         </button>
       </form>
     </BottomSheet>

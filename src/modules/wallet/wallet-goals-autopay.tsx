@@ -21,7 +21,7 @@ import {
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate, getLocalMonthKey } from "@/lib/utils";
 import { EXPENSE_CATEGORIES } from "@/modules/wallet/nl-parser";
 import type {
   Paise,
@@ -66,11 +66,12 @@ export function WalletGoalsAutopay({
   savingsGoals,
 }: WalletGoalsAutopayProps) {
   const now = new Date();
-  const currentMonthKey = now.toISOString().slice(0, 7);
+  const currentMonthKey = getLocalMonthKey(now);
   const todayDay = now.getDate();
 
   // AutoPay / Subscription sheet state
   const [ruleOpen, setRuleOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
   const [ruleTitle, setRuleTitle] = useState("");
   const [ruleAmount, setRuleAmount] = useState<Paise>(0);
   const [ruleCategory, setRuleCategory] = useState<string>("Subscriptions");
@@ -167,6 +168,7 @@ export function WalletGoalsAutopay({
       : 0;
 
   const openNewRule = () => {
+    setEditingRule(null);
     setRuleTitle("");
     setRuleAmount(0);
     setRuleCategory("Subscriptions");
@@ -176,23 +178,49 @@ export function WalletGoalsAutopay({
     setRuleOpen(true);
   };
 
+  const openEditRule = (rule: RecurringRule) => {
+    setEditingRule(rule);
+    setRuleTitle(rule.title);
+    setRuleAmount(rule.amount);
+    setRuleCategory(rule.category);
+    setRuleMode(rule.paymentMode);
+    setRuleDay(String(rule.dayOfMonth));
+    setRuleWalletId(rule.walletId || wallets[0]?.id || "");
+    setRuleOpen(true);
+  };
+
   const handleSaveRule = async (e: React.FormEvent) => {
     e.preventDefault();
     const wId = ruleWalletId || wallets[0]?.id;
     if (!ruleTitle.trim() || ruleAmount <= 0 || !wId) return;
+    const day = Math.min(28, Math.max(1, Number.parseInt(ruleDay, 10) || 1));
+    const db = getLocalDb();
 
-    await getLocalDb().recurringRules.put({
-      ...createSyncMeta(),
-      walletId: wId,
-      title: ruleTitle.trim(),
-      type: "expense",
-      amount: ruleAmount,
-      category: ruleCategory,
-      paymentMode: ruleMode,
-      dayOfMonth: Math.min(28, Math.max(1, Number.parseInt(ruleDay, 10) || 1)),
-      active: true,
-      lastTriggeredMonth: null,
-    });
+    if (editingRule) {
+      await db.recurringRules.update(editingRule.id, {
+        walletId: wId,
+        title: ruleTitle.trim(),
+        amount: ruleAmount,
+        category: ruleCategory,
+        paymentMode: ruleMode,
+        dayOfMonth: day,
+        ...touchSyncMeta(),
+      });
+    } else {
+      await db.recurringRules.put({
+        ...createSyncMeta(),
+        walletId: wId,
+        title: ruleTitle.trim(),
+        type: "expense",
+        amount: ruleAmount,
+        category: ruleCategory,
+        paymentMode: ruleMode,
+        dayOfMonth: day,
+        active: true,
+        lastTriggeredMonth: null,
+      });
+    }
+    setEditingRule(null);
     setRuleOpen(false);
   };
 
@@ -232,7 +260,7 @@ export function WalletGoalsAutopay({
             category: rule.category,
             paymentMode: rule.paymentMode,
             note: `${rule.title} (AutoPay)`,
-            date: new Date().toISOString().slice(0, 10),
+            date: getLocalIsoDate(),
             sourceRefId,
           });
         }
@@ -671,6 +699,15 @@ export function WalletGoalsAutopay({
                     )}
                     <button
                       type="button"
+                      onClick={() => openEditRule(rule)}
+                      aria-label={`Edit ${rule.title}`}
+                      title="Edit rule"
+                      className="p-1.5 rounded-lg bg-surface border border-border text-ink-muted hover:text-ink cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void handleToggleRuleActive(rule)}
                       title={rule.active ? "Pause rule" : "Resume rule"}
                       className="p-1.5 rounded-lg bg-surface border border-border text-ink-muted hover:text-ink cursor-pointer"
@@ -702,11 +739,14 @@ export function WalletGoalsAutopay({
         )}
       </div>
 
-      {/* Add AutoPay / Subscription Sheet */}
+      {/* Add / Edit AutoPay / Subscription Sheet */}
       <BottomSheet
         open={ruleOpen}
-        onClose={() => setRuleOpen(false)}
-        title="Add Subscription / UPI AutoPay"
+        onClose={() => {
+          setRuleOpen(false);
+          setEditingRule(null);
+        }}
+        title={editingRule ? "Edit Subscription / UPI AutoPay" : "Add Subscription / UPI AutoPay"}
         description="Tracked monthly on your Radar with 1-tap idempotent logging."
       >
         <form onSubmit={(e) => void handleSaveRule(e)} className="space-y-3.5">
@@ -775,7 +815,7 @@ export function WalletGoalsAutopay({
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
           >
-            Save AutoPay Rule
+            {editingRule ? "Update AutoPay Rule" : "Save AutoPay Rule"}
           </button>
         </form>
       </BottomSheet>

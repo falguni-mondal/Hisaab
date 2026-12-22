@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, FileText, MessageCircle, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, FileText, MessageCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
@@ -30,6 +30,9 @@ interface PersonPassbookSheetProps {
   payments: DebtPayment[];
   wallets: Wallet[];
   onAddEntryForContact: (contactId: string) => void;
+  onEditContact: (contact: DebtContact) => void;
+  onDeleteContact: (contact: DebtContact) => void;
+  onEditEntry: (entry: DebtEntry) => void;
 }
 
 export function PersonPassbookSheet({
@@ -39,6 +42,9 @@ export function PersonPassbookSheet({
   payments,
   wallets,
   onAddEntryForContact,
+  onEditContact,
+  onDeleteContact,
+  onEditEntry,
 }: PersonPassbookSheetProps) {
   const locale = useWorkspaceStore((s) => s.locale);
   const [lang, setLang] = useState<ReminderLanguage>("en");
@@ -120,6 +126,87 @@ export function PersonPassbookSheet({
     setPayNote("");
   };
 
+  const handleToggleSettled = async (entry: DebtEntry) => {
+    const db = getLocalDb();
+    if (entry.settled) {
+      await db.debtEntries.update(entry.id, {
+        settled: false,
+        settledAt: null,
+        ...touchSyncMeta(),
+      });
+    } else {
+      await db.debtEntries.update(entry.id, {
+        settled: true,
+        settledAt: getLocalIsoDate(),
+        ...touchSyncMeta(),
+      });
+    }
+  };
+
+  const handleDeleteEntry = async (entry: DebtEntry) => {
+    const label = entry.note || "Udhaar entry";
+    if (!window.confirm(`Delete "${label}" and its payment history?`)) {
+      return;
+    }
+    const db = getLocalDb();
+    await db.transaction(
+      "rw",
+      [db.debtEntries, db.debtPayments, db.walletTransactions],
+      async () => {
+        const entryPayments = await db.debtPayments
+          .where("debtEntryId")
+          .equals(entry.id)
+          .toArray();
+        for (const p of entryPayments) {
+          await softDeleteRecord(db.debtPayments, p.id);
+          const linkedTx = await db.walletTransactions
+            .where("sourceRefId")
+            .equals(`debt-payment:${p.id}`)
+            .first();
+          if (linkedTx) {
+            await softDeleteRecord(db.walletTransactions, linkedTx.id);
+          }
+        }
+        await softDeleteRecord(db.debtEntries, entry.id);
+      }
+    );
+  };
+
+  const handleDeletePayment = async (entry: DebtEntry, payment: DebtPayment) => {
+    if (!window.confirm("Delete this payment record?")) return;
+    const db = getLocalDb();
+    await db.transaction(
+      "rw",
+      [db.debtPayments, db.debtEntries, db.walletTransactions],
+      async () => {
+        await softDeleteRecord(db.debtPayments, payment.id);
+        const linkedTx = await db.walletTransactions
+          .where("sourceRefId")
+          .equals(`debt-payment:${payment.id}`)
+          .first();
+        if (linkedTx) {
+          await softDeleteRecord(db.walletTransactions, linkedTx.id);
+        }
+        if (entry.settled) {
+          const remainingPayments = personPayments.filter(
+            (p) => p.id !== payment.id && p.debtEntryId === entry.id
+          );
+          const recomputed = computeDebtEntry(
+            { ...entry, settled: false, settledAt: null },
+            remainingPayments
+          );
+          if (recomputed.remainingPaise > 0) {
+            await db.debtEntries.update(entry.id, {
+              settled: false,
+              settledAt: null,
+              ...touchSyncMeta(),
+            });
+          }
+        }
+      }
+    );
+  };
+
   const openWhatsApp = () => {
     const pending = Math.abs(netBalance);
     const url = buildWhatsAppReminderUrl({
@@ -161,7 +248,25 @@ export function PersonPassbookSheet({
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              <button
+                type="button"
+                onClick={() => onEditContact(contact)}
+                aria-label={`Edit ${contact.name}`}
+                title="Edit person"
+                className="min-h-[38px] min-w-[38px] rounded-xl bg-surface border border-border text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDeleteContact(contact)}
+                aria-label={`Delete ${contact.name}`}
+                title="Delete person"
+                className="min-h-[38px] min-w-[38px] rounded-xl bg-surface border border-border text-ink-muted hover:text-expense flex items-center justify-center cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -288,81 +393,92 @@ export function PersonPassbookSheet({
                     {entryTimeline.map((p) => (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between text-[11px] text-ink-muted"
+                        className="flex items-center justify-between gap-2 text-[11px] text-ink-muted"
                       >
-                        <span>
+                        <span className="min-w-0 truncate">
                           {p.date} · {p.paymentMode.toUpperCase()} · {p.note}
                         </span>
-                        <PrivacyAmount paise={p.amount} className="font-semibold text-income" />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <PrivacyAmount paise={p.amount} className="font-semibold text-income" />
+                          <button
+                            type="button"
+                            onClick={() => void handleDeletePayment(entry, p)}
+                            aria-label="Delete payment"
+                            title="Delete payment"
+                            className="p-1 text-ink-muted hover:text-expense cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
                 )}
 
-                {/* Record Payment Controls */}
-                {!entry.settled && comp.remainingPaise > 0 && (
-                  <>
-                    {isPaying ? (
-                      <div className="pt-2 border-t border-border space-y-2">
-                        <div className="grid grid-cols-2 gap-2">
-                          <MoneyInput
-                            valuePaise={payAmount}
-                            onChangePaise={setPayAmount}
-                            placeholder="Amount"
-                          />
-                          <select
-                            value={payMode}
-                            onChange={(e) => setPayMode(e.target.value as PaymentMode)}
-                            className="min-h-[44px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
-                          >
-                            <option value="upi">UPI</option>
-                            <option value="cash">Cash</option>
-                            <option value="bank">Bank</option>
-                          </select>
-                        </div>
+                {/* Entry Controls (Open & Settled) */}
+                {isPaying && !entry.settled && comp.remainingPaise > 0 ? (
+                  <div className="pt-2 border-t border-border space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <MoneyInput
+                        valuePaise={payAmount}
+                        onChangePaise={setPayAmount}
+                        placeholder="Amount"
+                      />
+                      <select
+                        value={payMode}
+                        onChange={(e) => setPayMode(e.target.value as PaymentMode)}
+                        className="min-h-[44px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
+                      >
+                        <option value="upi">UPI</option>
+                        <option value="cash">Cash</option>
+                        <option value="bank">Bank</option>
+                      </select>
+                    </div>
 
-                        {wallets.length > 0 && (
-                          <select
-                            value={logToWalletId}
-                            onChange={(e) => setLogToWalletId(e.target.value)}
-                            className="w-full min-h-[40px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
-                          >
-                            <option value="">Don&apos;t auto-log in Wallet</option>
-                            {wallets.map((w) => (
-                              <option key={w.id} value={w.id}>
-                                Auto-{entry.direction === "receive" ? "credit" : "debit"} Wallet: {w.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                    {wallets.length > 0 && (
+                      <select
+                        value={logToWalletId}
+                        onChange={(e) => setLogToWalletId(e.target.value)}
+                        className="w-full min-h-[40px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
+                      >
+                        <option value="">Don&apos;t auto-log in Wallet</option>
+                        {wallets.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            Auto-{entry.direction === "receive" ? "credit" : "debit"} Wallet: {w.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
-                        <input
-                          type="text"
-                          value={payNote}
-                          onChange={(e) => setPayNote(e.target.value)}
-                          placeholder="Payment note (optional)"
-                          className="w-full min-h-[40px] rounded-xl bg-surface border border-border px-3 text-xs text-ink"
-                        />
+                    <input
+                      type="text"
+                      value={payNote}
+                      onChange={(e) => setPayNote(e.target.value)}
+                      placeholder="Payment note (optional)"
+                      className="w-full min-h-[40px] rounded-xl bg-surface border border-border px-3 text-xs text-ink"
+                    />
 
-                        <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setPayingEntryId(null)}
-                            className="min-h-[36px] px-3 rounded-lg text-xs text-ink-muted cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleRecordPayment(entry)}
-                            className="min-h-[36px] px-3.5 rounded-lg bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
-                          >
-                            Save Payment
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between pt-1">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPayingEntryId(null)}
+                        className="min-h-[36px] px-3 rounded-lg text-xs text-ink-muted cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRecordPayment(entry)}
+                        className="min-h-[36px] px-3.5 rounded-lg bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
+                      >
+                        Save Payment
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-border/60">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!entry.settled && comp.remainingPaise > 0 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -371,21 +487,52 @@ export function PersonPassbookSheet({
                           }}
                           className="min-h-[34px] px-3 rounded-lg bg-accent/15 text-accent text-xs font-semibold cursor-pointer"
                         >
-                          + Record Payment / Settle
+                          + Payment
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void softDeleteRecord(getLocalDb().debtEntries, entry.id)
-                          }
-                          aria-label="Delete debt entry"
-                          className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleSettled(entry)}
+                        className={cn(
+                          "min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1 cursor-pointer",
+                          entry.settled
+                            ? "bg-surface border-border text-ink-muted hover:text-ink"
+                            : "bg-income/10 border-income/30 text-income"
+                        )}
+                      >
+                        {entry.settled ? (
+                          <>
+                            <RotateCcw className="h-3 w-3" /> Reopen
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-3 w-3" /> Mark Settled
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onEditEntry(entry)}
+                        aria-label="Edit debt entry"
+                        title="Edit entry"
+                        className="p-1.5 text-ink-muted hover:text-ink cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteEntry(entry)}
+                        aria-label="Delete debt entry"
+                        title="Delete entry"
+                        className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             );

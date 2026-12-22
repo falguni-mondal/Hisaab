@@ -3,17 +3,18 @@
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { FileSpreadsheet, HandCoins, Plus, Search, UserPlus } from "lucide-react";
-import { createSyncMeta, getLocalDb } from "@/lib/dexie";
+import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { computeDebtEntry, type AgingBadge } from "@/modules/debt/interest-engine";
 import { PersonPassbookSheet } from "@/modules/debt/person-passbook-sheet";
 import { exportDebtExcel } from "@/modules/debt/debt-exports";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtContact,
   DebtDirection,
+  DebtEntry,
   InterestMode,
   InterestPeriod,
   Paise,
@@ -24,18 +25,20 @@ export function DebtModule() {
   const [filter, setFilter] = useState<"all" | "receive" | "pay">("all");
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
 
-  // Add Contact Sheet
+  // Add / Edit Contact Sheet
   const [contactOpen, setContactOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState<DebtContact | null>(null);
   const [cName, setCName] = useState("");
   const [cPhone, setCPhone] = useState("");
   const [cUpi, setCUpi] = useState("");
 
-  // Add Debt Entry Sheet
+  // Add / Edit Debt Entry Sheet
   const [entryOpen, setEntryOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<DebtEntry | null>(null);
   const [eContactId, setEContactId] = useState("");
   const [eDirection, setEDirection] = useState<DebtDirection>("receive");
   const [eAmount, setEAmount] = useState<Paise>(0);
-  const [eStartDate, setEStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eStartDate, setEStartDate] = useState(() => getLocalIsoDate());
   const [eDueDate, setEDueDate] = useState("");
   const [eInterestMode, setEInterestMode] = useState<InterestMode>("none");
   const [eInterestRate, setEInterestRate] = useState("2");
@@ -119,41 +122,158 @@ export function DebtModule() {
   const selectedContact: DebtContact | null =
     contacts.find((c) => c.id === selectedContactId) ?? null;
 
+  const openNewContact = () => {
+    setEditingContact(null);
+    setCName("");
+    setCPhone("");
+    setCUpi("");
+    setContactOpen(true);
+  };
+
+  const openEditContact = (c: DebtContact) => {
+    setEditingContact(c);
+    setCName(c.name);
+    setCPhone(c.phone);
+    setCUpi(c.upiId);
+    setContactOpen(true);
+  };
+
+  const handleDeleteContact = async (c: DebtContact) => {
+    if (
+      !window.confirm(
+        `Delete "${c.name}" and all their Udhaar entries & payment history?`
+      )
+    ) {
+      return;
+    }
+    const db = getLocalDb();
+    await db.transaction(
+      "rw",
+      [db.debtContacts, db.debtEntries, db.debtPayments, db.walletTransactions],
+      async () => {
+        const cEntries = await db.debtEntries
+          .where("contactId")
+          .equals(c.id)
+          .toArray();
+        const cPayments = await db.debtPayments
+          .where("contactId")
+          .equals(c.id)
+          .toArray();
+        for (const p of cPayments) {
+          await softDeleteRecord(db.debtPayments, p.id);
+          const linkedTx = await db.walletTransactions
+            .where("sourceRefId")
+            .equals(`debt-payment:${p.id}`)
+            .first();
+          if (linkedTx) {
+            await softDeleteRecord(db.walletTransactions, linkedTx.id);
+          }
+        }
+        for (const entry of cEntries) {
+          await softDeleteRecord(db.debtEntries, entry.id);
+        }
+        await softDeleteRecord(db.debtContacts, c.id);
+      }
+    );
+    if (selectedContactId === c.id) {
+      setSelectedContactId(null);
+    }
+  };
+
+  const openNewEntry = (contactId?: string) => {
+    setEditingEntry(null);
+    setEContactId(contactId || contacts[0]?.id || "");
+    setEDirection("receive");
+    setEAmount(0);
+    setEStartDate(getLocalIsoDate());
+    setEDueDate("");
+    setEInterestMode("none");
+    setEInterestRate("2");
+    setEInterestPeriod("monthly");
+    setENote("");
+    setEntryOpen(true);
+  };
+
+  const openEditEntry = (entry: DebtEntry) => {
+    setEditingEntry(entry);
+    setEContactId(entry.contactId);
+    setEDirection(entry.direction);
+    setEAmount(entry.principalAmount);
+    setEStartDate(entry.startDate);
+    setEDueDate(entry.dueDate ?? "");
+    setEInterestMode(entry.interestMode);
+    setEInterestRate(String(entry.interestRate || 2));
+    setEInterestPeriod(entry.interestPeriod);
+    setENote(entry.note);
+    setEntryOpen(true);
+  };
+
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cName.trim()) return;
-    const id = crypto.randomUUID();
-    await getLocalDb().debtContacts.put({
-      ...createSyncMeta(),
-      id,
-      name: cName.trim(),
-      phone: cPhone.trim(),
-      upiId: cUpi.trim(),
-      notes: "",
-    });
+    const db = getLocalDb();
+    if (editingContact) {
+      await db.debtContacts.update(editingContact.id, {
+        name: cName.trim(),
+        phone: cPhone.trim(),
+        upiId: cUpi.trim(),
+        ...touchSyncMeta(),
+      });
+    } else {
+      const id = crypto.randomUUID();
+      await db.debtContacts.put({
+        ...createSyncMeta(),
+        id,
+        name: cName.trim(),
+        phone: cPhone.trim(),
+        upiId: cUpi.trim(),
+        notes: "",
+      });
+      setEContactId(id);
+    }
+    setEditingContact(null);
     setCName("");
     setCPhone("");
     setCUpi("");
     setContactOpen(false);
-    setEContactId(id);
   };
 
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eContactId || eAmount <= 0) return;
-    await getLocalDb().debtEntries.put({
-      ...createSyncMeta(),
-      contactId: eContactId,
-      direction: eDirection,
-      principalAmount: eAmount,
-      interestMode: eInterestMode,
-      interestRate: eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0,
-      interestPeriod: eInterestPeriod,
-      startDate: eStartDate,
-      dueDate: eDueDate || null,
-      note: eNote.trim(),
-      settled: false,
-    });
+    const db = getLocalDb();
+    const rate =
+      eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0;
+    if (editingEntry) {
+      await db.debtEntries.update(editingEntry.id, {
+        contactId: eContactId,
+        direction: eDirection,
+        principalAmount: eAmount,
+        interestMode: eInterestMode,
+        interestRate: rate,
+        interestPeriod: eInterestPeriod,
+        startDate: eStartDate,
+        dueDate: eDueDate || null,
+        note: eNote.trim(),
+        ...touchSyncMeta(),
+      });
+    } else {
+      await db.debtEntries.put({
+        ...createSyncMeta(),
+        contactId: eContactId,
+        direction: eDirection,
+        principalAmount: eAmount,
+        interestMode: eInterestMode,
+        interestRate: rate,
+        interestPeriod: eInterestPeriod,
+        startDate: eStartDate,
+        dueDate: eDueDate || null,
+        note: eNote.trim(),
+        settled: false,
+        settledAt: null,
+      });
+    }
+    setEditingEntry(null);
     setEAmount(0);
     setENote("");
     setEntryOpen(false);
@@ -183,7 +303,7 @@ export function DebtModule() {
           </button>
           <button
             type="button"
-            onClick={() => setContactOpen(true)}
+            onClick={openNewContact}
             className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink flex items-center gap-1.5 cursor-pointer"
           >
             <UserPlus className="h-4 w-4 text-accent" /> Person
@@ -191,10 +311,7 @@ export function DebtModule() {
           <button
             type="button"
             disabled={contacts.length === 0}
-            onClick={() => {
-              setEContactId(contacts[0]?.id || "");
-              setEntryOpen(true);
-            }}
+            onClick={() => openNewEntry()}
             className="min-h-[42px] px-3.5 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Udhaar
@@ -268,7 +385,7 @@ export function DebtModule() {
           </p>
           <button
             type="button"
-            onClick={() => setContactOpen(true)}
+            onClick={openNewContact}
             className="min-h-[44px] px-5 rounded-xl bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
           >
             + Add First Person
@@ -319,11 +436,14 @@ export function DebtModule() {
         </div>
       )}
 
-      {/* Add Person Sheet */}
+      {/* Add / Edit Person Sheet */}
       <BottomSheet
         open={contactOpen}
-        onClose={() => setContactOpen(false)}
-        title="Add Person"
+        onClose={() => {
+          setContactOpen(false);
+          setEditingContact(null);
+        }}
+        title={editingContact ? "Edit Person" : "Add Person"}
         description="Save phone & UPI ID for 1-tap WhatsApp reminders."
       >
         <form onSubmit={(e) => void handleSaveContact(e)} className="space-y-3.5">
@@ -362,16 +482,19 @@ export function DebtModule() {
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
           >
-            Save Person
+            {editingContact ? "Update Person" : "Save Person"}
           </button>
         </form>
       </BottomSheet>
 
-      {/* Add Udhaar Entry Sheet */}
+      {/* Add / Edit Udhaar Entry Sheet */}
       <BottomSheet
         open={entryOpen}
-        onClose={() => setEntryOpen(false)}
-        title="New Udhaar Entry"
+        onClose={() => {
+          setEntryOpen(false);
+          setEditingEntry(null);
+        }}
+        title={editingEntry ? "Edit Udhaar Entry" : "New Udhaar Entry"}
         description="Track formal or informal credit with optional interest."
       >
         <form onSubmit={(e) => void handleSaveEntry(e)} className="space-y-3.5">
@@ -480,7 +603,7 @@ export function DebtModule() {
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
           >
-            Save Udhaar Entry
+            {editingEntry ? "Update Udhaar Entry" : "Save Udhaar Entry"}
           </button>
         </form>
       </BottomSheet>
@@ -492,9 +615,16 @@ export function DebtModule() {
         payments={payments}
         wallets={wallets}
         onAddEntryForContact={(cid) => {
-          setSelectedContactId(null);
-          setEContactId(cid);
-          setEntryOpen(true);
+          openNewEntry(cid);
+        }}
+        onEditContact={(c) => {
+          openEditContact(c);
+        }}
+        onDeleteContact={(c) => {
+          void handleDeleteContact(c);
+        }}
+        onEditEntry={(entry) => {
+          openEditEntry(entry);
         }}
       />
     </section>

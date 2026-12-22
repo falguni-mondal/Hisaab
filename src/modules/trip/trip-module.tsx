@@ -40,7 +40,7 @@ import {
 } from "@/modules/trip/settlement-engine";
 import { exportTripPdf } from "@/modules/trip/trip-exports";
 import { ExpenseSheet } from "@/modules/trip/expense-sheet";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtDirection,
   Paise,
@@ -121,23 +121,21 @@ export function TripModule() {
 
   // Trip Form
   const [tTitle, setTTitle] = useState("");
-  const [tStart, setTStart] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
-  const [tEnd, setTEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tStart, setTStart] = useState(() => getLocalIsoDate());
+  const [tEnd, setTEnd] = useState(() => getLocalIsoDate());
   const [tKitty, setTKitty] = useState(true);
 
   // Member Form
+  const [editingMember, setEditingMember] = useState<TripMember | null>(null);
   const [mName, setMName] = useState("");
   const [mPhone, setMPhone] = useState("");
   const [mUpi, setMUpi] = useState("");
 
   // Kitty Deposit Form
+  const [editingDeposit, setEditingDeposit] = useState<TripKittyDeposit | null>(null);
   const [kMemberId, setKMemberId] = useState("");
   const [kAmount, setKAmount] = useState<Paise>(0);
-  const [kDate, setKDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [kDate, setKDate] = useState(() => getLocalIsoDate());
   const [kNote, setKNote] = useState("");
 
   const safeMembers = members ?? [];
@@ -216,19 +214,41 @@ export function TripModule() {
   };
 
   // Member CRUD
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeTrip || !mName.trim()) return;
-    await getLocalDb().tripMembers.add({
-      ...createSyncMeta(),
-      tripId: activeTrip.id,
-      name: mName.trim(),
-      phone: mPhone.trim(),
-      upiId: mUpi.trim(),
-    });
+  const startEditMember = (m: TripMember) => {
+    setEditingMember(m);
+    setMName(m.name);
+    setMPhone(m.phone);
+    setMUpi(m.upiId);
+  };
+
+  const resetMemberForm = () => {
+    setEditingMember(null);
     setMName("");
     setMPhone("");
     setMUpi("");
+  };
+
+  const handleAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeTrip || !mName.trim()) return;
+    const db = getLocalDb();
+    if (editingMember) {
+      await db.tripMembers.update(editingMember.id, {
+        name: mName.trim(),
+        phone: mPhone.trim(),
+        upiId: mUpi.trim(),
+        ...touchSyncMeta(),
+      });
+    } else {
+      await db.tripMembers.add({
+        ...createSyncMeta(),
+        tripId: activeTrip.id,
+        name: mName.trim(),
+        phone: mPhone.trim(),
+        upiId: mUpi.trim(),
+      });
+    }
+    resetMemberForm();
   };
 
   const handleDeleteMember = async (m: TripMember) => {
@@ -239,25 +259,51 @@ export function TripModule() {
     ) {
       return;
     }
+    if (editingMember?.id === m.id) resetMemberForm();
     await softDeleteRecord(getLocalDb().tripMembers, m.id);
   };
 
   // Kitty Deposit CRUD
+  const startEditDeposit = (d: TripKittyDeposit) => {
+    setEditingDeposit(d);
+    setKMemberId(d.memberId);
+    setKAmount(d.amount);
+    setKDate(d.date);
+    setKNote(d.note);
+  };
+
+  const resetDepositForm = () => {
+    setEditingDeposit(null);
+    setKAmount(0);
+    setKDate(getLocalIsoDate());
+    setKNote("");
+  };
+
   const handleAddDeposit = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetMember = kMemberId || safeMembers[0]?.id;
     if (!activeTrip || !targetMember || kAmount <= 0) return;
+    const db = getLocalDb();
 
-    await getLocalDb().tripKittyDeposits.add({
-      ...createSyncMeta(),
-      tripId: activeTrip.id,
-      memberId: targetMember,
-      amount: kAmount,
-      date: kDate,
-      note: kNote.trim(),
-    });
-    setKAmount(0);
-    setKNote("");
+    if (editingDeposit) {
+      await db.tripKittyDeposits.update(editingDeposit.id, {
+        memberId: targetMember,
+        amount: kAmount,
+        date: kDate,
+        note: kNote.trim(),
+        ...touchSyncMeta(),
+      });
+    } else {
+      await db.tripKittyDeposits.add({
+        ...createSyncMeta(),
+        tripId: activeTrip.id,
+        memberId: targetMember,
+        amount: kAmount,
+        date: kDate,
+        note: kNote.trim(),
+      });
+    }
+    resetDepositForm();
   };
 
   const handleWhatsAppSummary = () => {
@@ -916,7 +962,10 @@ export function TripModule() {
       {activeTrip && (
         <BottomSheet
           open={memberSheetOpen}
-          onClose={() => setMemberSheetOpen(false)}
+          onClose={() => {
+            setMemberSheetOpen(false);
+            resetMemberForm();
+          }}
           title="Trip Members"
           description={`${activeTrip.title} · Add UPI IDs for 1-tap settlement`}
         >
@@ -950,20 +999,34 @@ export function TripModule() {
                   className="w-full min-h-[42px] rounded-xl bg-canvas border border-border px-3 font-mono text-xs text-ink"
                 />
               </div>
-              <button
-                type="submit"
-                className="w-full min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <UserPlus className="h-4 w-4" />
-                Add Member
-              </button>
+              <div className="flex items-center gap-2">
+                {editingMember && (
+                  <button
+                    type="button"
+                    onClick={resetMemberForm}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-surface border border-border text-xs font-semibold text-ink-muted cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  {editingMember ? "Update Member" : "Add Member"}
+                </button>
+              </div>
             </form>
 
             <div className="space-y-2">
               {safeMembers.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-canvas border border-border px-3.5 py-2.5"
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-xl bg-canvas border px-3.5 py-2.5",
+                    editingMember?.id === m.id ? "border-accent" : "border-border"
+                  )}
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-ink">
@@ -974,14 +1037,24 @@ export function TripModule() {
                         "No phone/UPI"}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteMember(m)}
-                    aria-label={`Remove ${m.name}`}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditMember(m)}
+                      aria-label={`Edit ${m.name}`}
+                      className="min-h-[36px] min-w-[34px] flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteMember(m)}
+                      aria-label={`Remove ${m.name}`}
+                      className="min-h-[36px] min-w-[34px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -993,7 +1066,10 @@ export function TripModule() {
       {activeTrip && analytics && (
         <BottomSheet
           open={kittySheetOpen}
-          onClose={() => setKittySheetOpen(false)}
+          onClose={() => {
+            setKittySheetOpen(false);
+            resetDepositForm();
+          }}
           title="Trip Advance Pool (Kitty)"
           description={`Deposited: ₹${(analytics.kittyDeposited / 100).toFixed(0)} · Spent: ₹${(analytics.kittySpent / 100).toFixed(0)}`}
         >
@@ -1033,20 +1109,34 @@ export function TripModule() {
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={kAmount <= 0 || safeMembers.length === 0}
-                className="w-full min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Add Kitty Deposit
-              </button>
+              <div className="flex items-center gap-2">
+                {editingDeposit && (
+                  <button
+                    type="button"
+                    onClick={resetDepositForm}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-surface border border-border text-xs font-semibold text-ink-muted cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={kAmount <= 0 || safeMembers.length === 0}
+                  className="flex-1 min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {editingDeposit ? "Update Kitty Deposit" : "Add Kitty Deposit"}
+                </button>
+              </div>
             </form>
 
             <div className="space-y-2">
               {safeDeposits.map((d) => (
                 <div
                   key={d.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-canvas border border-border px-3.5 py-2.5"
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-xl bg-canvas border px-3.5 py-2.5",
+                    editingDeposit?.id === d.id ? "border-accent" : "border-border"
+                  )}
                 >
                   <div>
                     <div className="text-xs font-semibold text-ink">
@@ -1057,21 +1147,31 @@ export function TripModule() {
                       {d.note ? ` · ${d.note}` : ""}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     <PrivacyAmount
                       paise={d.amount}
                       omitZeroPaise
-                      className="text-xs font-bold text-income"
+                      className="text-xs font-bold text-income mr-1"
                     />
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => startEditDeposit(d)}
+                      aria-label="Edit kitty deposit"
+                      className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingDeposit?.id === d.id) resetDepositForm();
                         void softDeleteRecord(
                           getLocalDb().tripKittyDeposits,
                           d.id
-                        )
-                      }
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"
+                        );
+                      }}
+                      aria-label="Delete kitty deposit"
+                      className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
