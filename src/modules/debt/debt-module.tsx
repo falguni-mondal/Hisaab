@@ -2,8 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileSpreadsheet, Filter, HandCoins, Plus, Search, UserPlus } from "lucide-react";
-import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
+import { FileSpreadsheet, Filter, HandCoins, Plus, Search, UserPlus, X } from "lucide-react";
+import {
+  createSyncMeta,
+  getLocalDb,
+  restoreSoftDeletedRecord,
+  softDeleteRecord,
+  touchSyncMeta,
+} from "@/lib/dexie";
+import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -140,38 +147,45 @@ export function DebtModule() {
   };
 
   const handleDeleteContact = async (c: DebtContact) => {
-    if (
-      !window.confirm(
-        `Delete "${c.name}" and all their Udhaar entries & payment history?`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: `Delete "${c.name}"?`,
+      message:
+        "This hides the person along with all their Udhaar entries and payment history.",
+      confirmLabel: "Delete Person",
+      destructive: true,
+    });
+    if (!ok) return;
     const db = getLocalDb();
+    const deletedEntryIds: string[] = [];
+    const deletedPaymentIds: string[] = [];
+    const deletedWalletTxIds: string[] = [];
     await db.transaction(
       "rw",
       [db.debtContacts, db.debtEntries, db.debtPayments, db.walletTransactions],
       async () => {
-        const cEntries = await db.debtEntries
+        const cEntries = (await db.debtEntries
           .where("contactId")
           .equals(c.id)
-          .toArray();
-        const cPayments = await db.debtPayments
+          .toArray()).filter((e) => e.deletedAt === null);
+        const cPayments = (await db.debtPayments
           .where("contactId")
           .equals(c.id)
-          .toArray();
+          .toArray()).filter((p) => p.deletedAt === null);
         for (const p of cPayments) {
           await softDeleteRecord(db.debtPayments, p.id);
+          deletedPaymentIds.push(p.id);
           const linkedTx = await db.walletTransactions
             .where("sourceRefId")
             .equals(`debt-payment:${p.id}`)
             .first();
-          if (linkedTx) {
+          if (linkedTx && linkedTx.deletedAt === null) {
             await softDeleteRecord(db.walletTransactions, linkedTx.id);
+            deletedWalletTxIds.push(linkedTx.id);
           }
         }
         for (const entry of cEntries) {
           await softDeleteRecord(db.debtEntries, entry.id);
+          deletedEntryIds.push(entry.id);
         }
         await softDeleteRecord(db.debtContacts, c.id);
       }
@@ -179,6 +193,27 @@ export function DebtModule() {
     if (selectedContactId === c.id) {
       setSelectedContactId(null);
     }
+    showToast({
+      message: `Deleted "${c.name}"`,
+      onUndo: async () => {
+        await db.transaction(
+          "rw",
+          [db.debtContacts, db.debtEntries, db.debtPayments, db.walletTransactions],
+          async () => {
+            await restoreSoftDeletedRecord(db.debtContacts, c.id);
+            for (const eid of deletedEntryIds) {
+              await restoreSoftDeletedRecord(db.debtEntries, eid);
+            }
+            for (const pid of deletedPaymentIds) {
+              await restoreSoftDeletedRecord(db.debtPayments, pid);
+            }
+            for (const txId of deletedWalletTxIds) {
+              await restoreSoftDeletedRecord(db.walletTransactions, txId);
+            }
+          }
+        );
+      },
+    });
   };
 
   const openNewEntry = (contactId?: string) => {
@@ -383,6 +418,19 @@ export function DebtModule() {
         />
       </div>
 
+      {filter !== "all" && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full bg-accent/12 border border-accent/30 text-accent text-xs font-semibold hover:bg-accent/20 transition-colors cursor-pointer"
+          >
+            <span>Filter: {filter === "receive" ? "To Receive" : "To Pay"}</span>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Person Passbook Cards */}
       {contacts.length === 0 ? (
         <div className="rounded-2xl bg-surface border border-border p-8 text-center space-y-3">
@@ -401,6 +449,25 @@ export function DebtModule() {
             className="min-h-[44px] px-5 rounded-xl bg-accent text-accent-fg text-xs font-semibold cursor-pointer"
           >
             + Add First Person
+          </button>
+        </div>
+      ) : filteredSummaries.length === 0 ? (
+        <div className="rounded-2xl bg-surface border border-border p-8 text-center space-y-3">
+          <p className="text-sm font-semibold text-ink">
+            No matching people found
+          </p>
+          <p className="text-xs text-ink-muted">
+            Try clearing your search or filter to view all {contacts.length} people.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setFilter("all");
+            }}
+            className="min-h-[40px] px-4 rounded-xl bg-canvas border border-border text-xs font-semibold text-ink hover:border-accent/50 transition-colors cursor-pointer"
+          >
+            Clear filters
           </button>
         </div>
       ) : (

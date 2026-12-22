@@ -18,9 +18,11 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
   createSyncMeta,
   getLocalDb,
+  restoreSoftDeletedRecord,
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { showToast } from "@/lib/ui-feedback";
 import { cn, getLocalIsoDate, getLocalMonthKey } from "@/lib/utils";
 import { EXPENSE_CATEGORIES } from "@/modules/wallet/nl-parser";
 import type {
@@ -517,12 +519,21 @@ export function WalletGoalsAutopay({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           void softDeleteRecord(
                             getLocalDb().savingsGoals,
                             goal.id
-                          )
-                        }
+                          ).then(() => {
+                            showToast({
+                              message: `Deleted goal "${goal.title}"`,
+                              onUndo: () =>
+                                restoreSoftDeletedRecord(
+                                  getLocalDb().savingsGoals,
+                                  goal.id
+                                ),
+                            });
+                          });
+                        }}
                         aria-label={`Delete ${goal.title}`}
                         className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
                       >
@@ -720,12 +731,21 @@ export function WalletGoalsAutopay({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         void softDeleteRecord(
                           getLocalDb().recurringRules,
                           rule.id
-                        )
-                      }
+                        ).then(() => {
+                          showToast({
+                            message: `Deleted AutoPay "${rule.title}"`,
+                            onUndo: () =>
+                              restoreSoftDeletedRecord(
+                                getLocalDb().recurringRules,
+                                rule.id
+                              ),
+                          });
+                        });
+                      }}
                       aria-label={`Delete ${rule.title}`}
                       className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
                     >

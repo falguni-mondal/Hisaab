@@ -47,9 +47,11 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
   createSyncMeta,
   getLocalDb,
+  restoreSoftDeletedRecord,
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { formatCurrency } from "@/lib/money";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
@@ -591,9 +593,19 @@ export function ChandaModule() {
   };
 
   const handleDeleteBook = async (book: ChandaBook) => {
-    if (!window.confirm(`Delete "${book.title}" and hide its entries?`)) return;
+    const ok = await confirmAction({
+      title: `Delete "${book.title}"?`,
+      message: "This hides the book and its entries from your active list.",
+      confirmLabel: "Delete Book",
+      destructive: true,
+    });
+    if (!ok) return;
     await softDeleteRecord(getLocalDb().chandaBooks, book.id);
     setStoreActiveBookId(null);
+    showToast({
+      message: `Deleted "${book.title}"`,
+      onUndo: () => restoreSoftDeletedRecord(getLocalDb().chandaBooks, book.id),
+    });
   };
 
   // Entry CRUD
@@ -685,6 +697,11 @@ export function ChandaModule() {
   const handleDeleteEntry = async (entry: ChandaEntry) => {
     await softDeleteRecord(getLocalDb().chandaEntries, entry.id);
     await logAudit("delete_entry", `Removed "${entry.name}" (#${entry.serialNo})`);
+    showToast({
+      message: `Removed "${entry.name}"`,
+      onUndo: () =>
+        restoreSoftDeletedRecord(getLocalDb().chandaEntries, entry.id),
+    });
   };
 
   const handleOpenQuickCollect = (entry: ChandaEntry) => {
@@ -1186,6 +1203,26 @@ export function ChandaModule() {
                 </div>
               </div>
 
+              {statusFilter !== "all" && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("all")}
+                    className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full bg-accent/12 border border-accent/30 text-accent text-xs font-semibold hover:bg-accent/20 transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Filter:{" "}
+                      {statusFilter === "paid"
+                        ? ui.paid
+                        : statusFilter === "partial"
+                          ? ui.partial
+                          : ui.unpaid}
+                    </span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+              )}
+
               {/* Per-Book Logical Column Controls (Auto-Serial # & Auto-Date) */}
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -1242,15 +1279,28 @@ export function ChandaModule() {
 
               {/* Entries List */}
               {visibleEntries.length === 0 ? (
-                <div className="rounded-2xl bg-surface border border-dashed border-border p-10 text-center space-y-2">
+                <div className="rounded-2xl bg-surface border border-dashed border-border p-10 text-center space-y-3">
                   <p className="text-sm font-medium text-ink">
                     {safeEntries.length === 0
                       ? `${ui.noEntriesPrefix} "${activeBook.title}" (${selectedYear}) ${ui.noEntriesSuffix}`.trim()
                       : ui.noFilterMatch}
                   </p>
-                  <p className="text-xs text-ink-muted">
-                    {ui.startRecordingHint}
-                  </p>
+                  {safeEntries.length === 0 ? (
+                    <p className="text-xs text-ink-muted">
+                      {ui.startRecordingHint}
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch("");
+                        setStatusFilter("all");
+                      }}
+                      className="min-h-[40px] px-4 rounded-xl bg-canvas border border-border text-xs font-semibold text-ink hover:border-accent/50 transition-colors cursor-pointer"
+                    >
+                      Clear filters
+                    </button>
+                  )}
                 </div>
               ) : (
                 <DndContext

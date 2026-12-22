@@ -18,9 +18,11 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
   createSyncMeta,
   getLocalDb,
+  restoreSoftDeletedRecord,
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { formatCurrency } from "@/lib/money";
 import type { ReceiptLang } from "@/modules/chanda/book-config";
 import {
@@ -217,10 +219,21 @@ export function MembershipGrid({
   };
 
   const handleDeleteMember = async (member: ChandaMember) => {
-    if (!window.confirm(`Remove member "${member.name}" from directory?`)) return;
+    const ok = await confirmAction({
+      title: `Remove "${member.name}"?`,
+      message: "They will be removed from the member directory.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
     await softDeleteRecord(getLocalDb().chandaMembers, member.id);
     await onLogAudit("delete_entry", `Removed member "${member.name}"`);
     setMemberSheetOpen(false);
+    showToast({
+      message: `Removed "${member.name}"`,
+      onUndo: () =>
+        restoreSoftDeletedRecord(getLocalDb().chandaMembers, member.id),
+    });
   };
 
   /** 1-tap import of unique names from the Chanda Ledger into Member Directory. */

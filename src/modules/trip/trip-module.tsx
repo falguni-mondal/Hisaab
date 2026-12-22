@@ -29,9 +29,11 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
   createSyncMeta,
   getLocalDb,
+  restoreSoftDeletedRecord,
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { pushTripTransferToUdhaar } from "@/lib/cross-module-bridges";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
@@ -210,10 +212,20 @@ export function TripModule() {
   };
 
   const handleDeleteTrip = async (trip: Trip) => {
-    if (!window.confirm(`Delete trip "${trip.title}"?`)) return;
+    const ok = await confirmAction({
+      title: `Delete trip "${trip.title}"?`,
+      message: "This hides the trip from your active list. You can undo right after.",
+      confirmLabel: "Delete Trip",
+      destructive: true,
+    });
+    if (!ok) return;
     await softDeleteRecord(getLocalDb().trips, trip.id);
     setActiveTripId(null);
     setTripSheetOpen(false);
+    showToast({
+      message: `Deleted trip "${trip.title}"`,
+      onUndo: () => restoreSoftDeletedRecord(getLocalDb().trips, trip.id),
+    });
   };
 
   // Member CRUD
@@ -255,15 +267,20 @@ export function TripModule() {
   };
 
   const handleDeleteMember = async (m: TripMember) => {
-    if (
-      !window.confirm(
-        `Remove "${m.name}"? Existing expenses referencing them will keep their math intact.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: `Remove "${m.name}"?`,
+      message:
+        "Existing expenses referencing them will keep their math intact.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
     if (editingMember?.id === m.id) resetMemberForm();
     await softDeleteRecord(getLocalDb().tripMembers, m.id);
+    showToast({
+      message: `Removed "${m.name}"`,
+      onUndo: () => restoreSoftDeletedRecord(getLocalDb().tripMembers, m.id),
+    });
   };
 
   // Kitty Deposit CRUD
@@ -656,12 +673,21 @@ export function TripModule() {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
                               void softDeleteRecord(
                                 getLocalDb().tripExpenses,
                                 exp.id
-                              )
-                            }
+                              ).then(() => {
+                                showToast({
+                                  message: `Deleted "${exp.title}"`,
+                                  onUndo: () =>
+                                    restoreSoftDeletedRecord(
+                                      getLocalDb().tripExpenses,
+                                      exp.id
+                                    ),
+                                });
+                              });
+                            }}
                             aria-label="Delete expense"
                             className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-ink-muted hover:bg-expense/12 hover:text-expense cursor-pointer"
                           >
@@ -1159,7 +1185,16 @@ export function TripModule() {
                         void softDeleteRecord(
                           getLocalDb().tripKittyDeposits,
                           d.id
-                        );
+                        ).then(() => {
+                          showToast({
+                            message: "Kitty deposit deleted",
+                            onUndo: () =>
+                              restoreSoftDeletedRecord(
+                                getLocalDb().tripKittyDeposits,
+                                d.id
+                              ),
+                          });
+                        });
                       }}
                       aria-label="Delete kitty deposit"
                       className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg text-ink-muted hover:text-expense cursor-pointer"

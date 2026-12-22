@@ -34,9 +34,11 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
   createSyncMeta,
   getLocalDb,
+  restoreSoftDeletedRecord,
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { showToast } from "@/lib/ui-feedback";
 import { amountToIndianWords } from "@/lib/money";
 import {
   ClientsDirectory,
@@ -998,9 +1000,49 @@ export function InvoiceModule() {
                 </button>
               </div>
 
+              {(statusFilter !== "all" || monthFilter !== "all") && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {statusFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter("all")}
+                      className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full bg-accent/12 border border-accent/30 text-accent text-xs font-semibold hover:bg-accent/20 transition-colors cursor-pointer"
+                    >
+                      <span>
+                        Filter: {statusFilter === "unpaid" ? "Unpaid / Partial" : "Paid"}
+                      </span>
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  )}
+                  {monthFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setMonthFilter("all")}
+                      className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full bg-accent/12 border border-accent/30 text-accent text-xs font-semibold hover:bg-accent/20 transition-colors cursor-pointer"
+                    >
+                      <span>Month: {monthFilter}</span>
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {filteredInvoices.length === 0 ? (
-                <div className="rounded-2xl bg-surface border border-border p-6 text-center text-xs text-ink-muted">
-                  No invoices match the current filters.
+                <div className="rounded-2xl bg-surface border border-border p-8 text-center space-y-3">
+                  <p className="text-sm font-semibold text-ink">
+                    No invoices match the current filters
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInvoiceSearch("");
+                      setStatusFilter("all");
+                      setMonthFilter("all");
+                    }}
+                    className="min-h-[40px] px-4 rounded-xl bg-canvas border border-border text-xs font-semibold text-ink hover:border-accent/50 transition-colors cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1175,11 +1217,21 @@ export function InvoiceModule() {
                                   icon: <Trash2 className="h-3.5 w-3.5" />,
                                   danger: true,
                                   dividerBefore: true,
-                                  onSelect: () =>
+                                  onSelect: () => {
                                     void softDeleteRecord(
                                       getLocalDb().invoices,
                                       inv.id
-                                    ),
+                                    ).then(() => {
+                                      showToast({
+                                        message: `Deleted ${inv.invoiceNumber}`,
+                                        onUndo: () =>
+                                          restoreSoftDeletedRecord(
+                                            getLocalDb().invoices,
+                                            inv.id
+                                          ),
+                                      });
+                                    });
+                                  },
                                 },
                               ]}
                             />

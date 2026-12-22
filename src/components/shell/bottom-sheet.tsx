@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { gsap } from "gsap";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { triggerHaptic } from "@/lib/capacitor-bridge";
+import { isConfirmDialogOpen } from "@/lib/ui-feedback";
 import { cn } from "@/lib/utils";
 
 interface BottomSheetProps {
@@ -14,6 +15,33 @@ interface BottomSheetProps {
   description?: string;
   children: React.ReactNode;
   className?: string;
+}
+
+/**
+ * Module-level stack of currently open BottomSheets.
+ * Guarantees deterministic z-index ordering (50, 54, 58...) safely below
+ * CustomDropdown (70), ToastViewport (90), and ConfirmDialog (95),
+ * and ensures Escape closes only the topmost open sheet.
+ */
+const openSheetStack: string[] = [];
+
+function pushSheet(id: string): number {
+  const existing = openSheetStack.indexOf(id);
+  if (existing !== -1) openSheetStack.splice(existing, 1);
+  openSheetStack.push(id);
+  return openSheetStack.length - 1;
+}
+
+function removeSheet(id: string) {
+  const idx = openSheetStack.indexOf(id);
+  if (idx !== -1) openSheetStack.splice(idx, 1);
+}
+
+function isTopSheet(id: string): boolean {
+  return (
+    openSheetStack.length > 0 &&
+    openSheetStack[openSheetStack.length - 1] === id
+  );
 }
 
 /**
@@ -29,11 +57,13 @@ export function BottomSheet({
   children,
   className,
 }: BottomSheetProps) {
+  const sheetId = useId();
   const acquireScrollLock = useWorkspaceStore((s) => s.acquireScrollLock);
   const releaseScrollLock = useWorkspaceStore((s) => s.releaseScrollLock);
   const lockedRef = useRef(false);
 
   const [rendered, setRendered] = useState(open);
+  const [stackDepth, setStackDepth] = useState(0);
   const backdropRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -43,10 +73,16 @@ export function BottomSheet({
 
   useEffect(() => {
     if (open) {
+      setStackDepth(pushSheet(sheetId));
       setRendered(true);
       void triggerHaptic("light");
+    } else {
+      removeSheet(sheetId);
     }
-  }, [open]);
+    return () => {
+      removeSheet(sheetId);
+    };
+  }, [open, sheetId]);
 
   useEffect(() => {
     if (rendered && !lockedRef.current) {
@@ -67,11 +103,15 @@ export function BottomSheet({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (isConfirmDialogOpen()) return;
+      if (!isTopSheet(sheetId)) return;
+      e.stopPropagation();
+      onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, sheetId]);
 
   useLayoutEffect(() => {
     if (!rendered || !backdropRef.current || !panelRef.current) return;
@@ -177,12 +217,15 @@ export function BottomSheet({
 
   if (!rendered) return null;
 
+  const zIndex = Math.min(66, 50 + stackDepth * 4);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center"
+      style={{ zIndex }}
+      className="fixed inset-0 flex items-end md:items-center justify-center"
     >
       {/* Backdrop */}
       <button

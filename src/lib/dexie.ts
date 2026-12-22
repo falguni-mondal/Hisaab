@@ -154,3 +154,16 @@ export async function softDeleteRecord(
     syncStatus: "pending",
   } as never);
 }
+
+/** Restores a soft-deleted record (for Toast Undo) and queues it for sync. */
+export async function restoreSoftDeletedRecord(
+  table: { update: (key: string, changes: never) => Promise<number> },
+  id: string
+): Promise<void> {
+  const now = Date.now();
+  await table.update(id, {
+    deletedAt: null,
+    updatedAt: now,
+    syncStatus: "pending",
+  } as never);
+}

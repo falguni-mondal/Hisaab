@@ -63,6 +63,7 @@ export function QuickEntrySheet({
   const [category, setCategory] = useState<string>("Food");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("upi");
   const [date, setDate] = useState(() => getLocalIsoDate());
+  const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -169,6 +170,7 @@ export function QuickEntrySheet({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setError(null);
 
     if (!walletId) {
@@ -186,39 +188,44 @@ export function QuickEntrySheet({
       }
     }
 
-    const db = getLocalDb();
-    const resolvedCategory =
-      type === "transfer" ? "Inter-Wallet Transfer" : category.trim() || "Other";
-    if (editingTransaction) {
-      await db.walletTransactions.update(editingTransaction.id, {
-        walletId,
-        toWalletId: type === "transfer" ? toWalletId : null,
-        type,
-        amount: amountPaise,
-        category: resolvedCategory,
-        paymentMode,
-        note: note.trim(),
-        date,
-        ...touchSyncMeta(),
-      });
-    } else {
-      await db.walletTransactions.put({
-        ...createSyncMeta(),
-        walletId,
-        toWalletId: type === "transfer" ? toWalletId : null,
-        type,
-        amount: amountPaise,
-        category: resolvedCategory,
-        paymentMode,
-        note: note.trim(),
-        date,
-      });
-    }
+    setSaving(true);
+    try {
+      const db = getLocalDb();
+      const resolvedCategory =
+        type === "transfer" ? "Inter-Wallet Transfer" : category.trim() || "Other";
+      if (editingTransaction) {
+        await db.walletTransactions.update(editingTransaction.id, {
+          walletId,
+          toWalletId: type === "transfer" ? toWalletId : null,
+          type,
+          amount: amountPaise,
+          category: resolvedCategory,
+          paymentMode,
+          note: note.trim(),
+          date,
+          ...touchSyncMeta(),
+        });
+      } else {
+        await db.walletTransactions.put({
+          ...createSyncMeta(),
+          walletId,
+          toWalletId: type === "transfer" ? toWalletId : null,
+          type,
+          amount: amountPaise,
+          category: resolvedCategory,
+          paymentMode,
+          note: note.trim(),
+          date,
+        });
+      }
 
-    setNlText("");
-    setAmountPaise(0);
-    setNote("");
-    onClose();
+      setNlText("");
+      setAmountPaise(0);
+      setNote("");
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const categories = type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
@@ -422,9 +429,14 @@ export function QuickEntrySheet({
 
         <button
           type="submit"
-          className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
+          disabled={saving}
+          className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold disabled:opacity-55 cursor-pointer"
         >
-          {editingTransaction ? "Update Entry" : "Save Entry"}
+          {saving
+            ? "Saving..."
+            : editingTransaction
+              ? "Update Entry"
+              : "Save Entry"}
         </button>
       </form>
     </BottomSheet>

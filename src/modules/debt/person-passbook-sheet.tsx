@@ -19,9 +19,11 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
   createSyncMeta,
   getLocalDb,
+  restoreSoftDeletedRecord,
   softDeleteRecord,
   touchSyncMeta,
 } from "@/lib/dexie";
+import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { computeDebtEntry } from "@/modules/debt/interest-engine";
 import {
@@ -88,6 +90,8 @@ export function PersonPassbookSheet({
   const [eInterestPeriod, setEInterestPeriod] =
     useState<InterestPeriod>("monthly");
   const [eNote, setENote] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Reset sub-view whenever switching contact or closing sheet
   useEffect(() => {
@@ -151,54 +155,77 @@ export function PersonPassbookSheet({
 
   const handleSavePerson = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pName.trim()) return;
-    await getLocalDb().debtContacts.update(contact.id, {
-      name: pName.trim(),
-      phone: pPhone.trim(),
-      upiId: pUpi.trim(),
-      ...touchSyncMeta(),
-    });
-    setSubView("passbook");
+    if (saving) return;
+    if (!pName.trim()) {
+      setFormError("Please enter a name.");
+      return;
+    }
+    setFormError(null);
+    setSaving(true);
+    try {
+      await getLocalDb().debtContacts.update(contact.id, {
+        name: pName.trim(),
+        phone: pPhone.trim(),
+        upiId: pUpi.trim(),
+        ...touchSyncMeta(),
+      });
+      showToast({ message: "Person updated", tone: "success" });
+      setSubView("passbook");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (eAmount <= 0) return;
-    const db = getLocalDb();
-    const rate =
-      eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0;
-
-    if (subView === "edit-entry" && editingEntryId) {
-      await db.debtEntries.update(editingEntryId, {
-        direction: eDirection,
-        principalAmount: eAmount,
-        interestMode: eInterestMode,
-        interestRate: rate,
-        interestPeriod: eInterestPeriod,
-        startDate: eStartDate,
-        dueDate: eDueDate || null,
-        note: eNote.trim(),
-        ...touchSyncMeta(),
-      });
-    } else {
-      await db.debtEntries.put({
-        ...createSyncMeta(),
-        contactId: contact.id,
-        direction: eDirection,
-        principalAmount: eAmount,
-        interestMode: eInterestMode,
-        interestRate: rate,
-        interestPeriod: eInterestPeriod,
-        startDate: eStartDate,
-        dueDate: eDueDate || null,
-        note: eNote.trim(),
-        settled: false,
-        settledAt: null,
-      });
+    if (saving) return;
+    if (eAmount <= 0) {
+      setFormError("Enter a principal amount greater than ₹0.");
+      return;
     }
+    setFormError(null);
+    setSaving(true);
+    try {
+      const db = getLocalDb();
+      const rate =
+        eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0;
 
-    setEditingEntryId(null);
-    setSubView("passbook");
+      if (subView === "edit-entry" && editingEntryId) {
+        await db.debtEntries.update(editingEntryId, {
+          direction: eDirection,
+          principalAmount: eAmount,
+          interestMode: eInterestMode,
+          interestRate: rate,
+          interestPeriod: eInterestPeriod,
+          startDate: eStartDate,
+          dueDate: eDueDate || null,
+          note: eNote.trim(),
+          ...touchSyncMeta(),
+        });
+        showToast({ message: "Udhaar entry updated", tone: "success" });
+      } else {
+        await db.debtEntries.put({
+          ...createSyncMeta(),
+          contactId: contact.id,
+          direction: eDirection,
+          principalAmount: eAmount,
+          interestMode: eInterestMode,
+          interestRate: rate,
+          interestPeriod: eInterestPeriod,
+          startDate: eStartDate,
+          dueDate: eDueDate || null,
+          note: eNote.trim(),
+          settled: false,
+          settledAt: null,
+        });
+        showToast({ message: "Udhaar entry saved", tone: "success" });
+      }
+
+      setEditingEntryId(null);
+      setSubView("passbook");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleRecordPayment = async (entry: DebtEntry) => {
@@ -276,39 +303,75 @@ export function PersonPassbookSheet({
 
   const handleDeleteEntry = async (entry: DebtEntry) => {
     const label = entry.note || "Udhaar entry";
-    if (!window.confirm(`Delete "${label}" and its payment history?`)) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: `Delete "${label}"?`,
+      message: "This hides the entry along with its linked payment records.",
+      confirmLabel: "Delete Entry",
+      destructive: true,
+    });
+    if (!ok) return;
     const db = getLocalDb();
+    const deletedPaymentIds: string[] = [];
+    const deletedWalletTxIds: string[] = [];
     await db.transaction(
       "rw",
       [db.debtEntries, db.debtPayments, db.walletTransactions],
       async () => {
-        const entryPayments = await db.debtPayments
+        const entryPayments = (await db.debtPayments
           .where("debtEntryId")
           .equals(entry.id)
-          .toArray();
+          .toArray()).filter((p) => p.deletedAt === null);
         for (const p of entryPayments) {
           await softDeleteRecord(db.debtPayments, p.id);
+          deletedPaymentIds.push(p.id);
           const linkedTx = await db.walletTransactions
             .where("sourceRefId")
             .equals(`debt-payment:${p.id}`)
             .first();
-          if (linkedTx) {
+          if (linkedTx && linkedTx.deletedAt === null) {
             await softDeleteRecord(db.walletTransactions, linkedTx.id);
+            deletedWalletTxIds.push(linkedTx.id);
           }
         }
         await softDeleteRecord(db.debtEntries, entry.id);
       }
     );
+    showToast({
+      message: `Deleted "${label}"`,
+      onUndo: async () => {
+        await db.transaction(
+          "rw",
+          [db.debtEntries, db.debtPayments, db.walletTransactions],
+          async () => {
+            await restoreSoftDeletedRecord(db.debtEntries, entry.id);
+            for (const pid of deletedPaymentIds) {
+              await restoreSoftDeletedRecord(db.debtPayments, pid);
+            }
+            for (const txId of deletedWalletTxIds) {
+              await restoreSoftDeletedRecord(db.walletTransactions, txId);
+            }
+          }
+        );
+      },
+    });
   };
 
   const handleDeletePayment = async (
     entry: DebtEntry,
     payment: DebtPayment
   ) => {
-    if (!window.confirm("Delete this payment record?")) return;
+    const ok = await confirmAction({
+      title: "Delete payment record?",
+      message:
+        "This removes the payment from this Udhaar entry and any linked Wallet record.",
+      confirmLabel: "Delete Payment",
+      destructive: true,
+    });
+    if (!ok) return;
     const db = getLocalDb();
+    let deletedLinkedTxId: string | null = null;
+    const wasSettled = entry.settled;
+    const prevSettledAt = entry.settledAt;
     await db.transaction(
       "rw",
       [db.debtPayments, db.debtEntries, db.walletTransactions],
@@ -318,8 +381,9 @@ export function PersonPassbookSheet({
           .where("sourceRefId")
           .equals(`debt-payment:${payment.id}`)
           .first();
-        if (linkedTx) {
+        if (linkedTx && linkedTx.deletedAt === null) {
           await softDeleteRecord(db.walletTransactions, linkedTx.id);
+          deletedLinkedTxId = linkedTx.id;
         }
         if (entry.settled) {
           const remainingPayments = personPayments.filter(
@@ -339,6 +403,31 @@ export function PersonPassbookSheet({
         }
       }
     );
+    showToast({
+      message: "Payment record deleted",
+      onUndo: async () => {
+        await db.transaction(
+          "rw",
+          [db.debtPayments, db.debtEntries, db.walletTransactions],
+          async () => {
+            await restoreSoftDeletedRecord(db.debtPayments, payment.id);
+            if (deletedLinkedTxId) {
+              await restoreSoftDeletedRecord(
+                db.walletTransactions,
+                deletedLinkedTxId
+              );
+            }
+            if (wasSettled) {
+              await db.debtEntries.update(entry.id, {
+                settled: true,
+                settledAt: prevSettledAt,
+                ...touchSyncMeta(),
+              });
+            }
+          }
+        );
+      },
+    });
   };
 
   const openWhatsApp = () => {
@@ -430,19 +519,26 @@ export function PersonPassbookSheet({
                   className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
                 />
               </label>
+              {formError && (
+                <p className="text-xs font-medium text-expense">{formError}</p>
+              )}
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setSubView("passbook")}
+                  onClick={() => {
+                    setFormError(null);
+                    setSubView("passbook");
+                  }}
                   className="min-h-[46px] px-4 rounded-2xl bg-canvas border border-border text-xs font-semibold text-ink-muted cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[46px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
+                  disabled={saving}
+                  className="flex-1 min-h-[46px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold disabled:opacity-55 cursor-pointer"
                 >
-                  Update Person
+                  {saving ? "Updating..." : "Update Person"}
                 </button>
               </div>
             </form>
@@ -549,21 +645,30 @@ export function PersonPassbookSheet({
                 className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
               />
 
+              {formError && (
+                <p className="text-xs font-medium text-expense">{formError}</p>
+              )}
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setSubView("passbook")}
+                  onClick={() => {
+                    setFormError(null);
+                    setSubView("passbook");
+                  }}
                   className="min-h-[46px] px-4 rounded-2xl bg-canvas border border-border text-xs font-semibold text-ink-muted cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[46px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
+                  disabled={saving}
+                  className="flex-1 min-h-[46px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold disabled:opacity-55 cursor-pointer"
                 >
-                  {subView === "edit-entry"
-                    ? "Update Udhaar Entry"
-                    : "Save Udhaar Entry"}
+                  {saving
+                    ? "Saving..."
+                    : subView === "edit-entry"
+                      ? "Update Udhaar Entry"
+                      : "Save Udhaar Entry"}
                 </button>
               </div>
             </form>

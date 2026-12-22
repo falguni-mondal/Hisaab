@@ -18,7 +18,14 @@ import {
   Import,
   Wallet as WalletIcon,
 } from "lucide-react";
-import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
+import {
+  createSyncMeta,
+  getLocalDb,
+  restoreSoftDeletedRecord,
+  softDeleteRecord,
+  touchSyncMeta,
+} from "@/lib/dexie";
+import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
@@ -228,19 +235,33 @@ export function WalletModule() {
   };
 
   const handleDeleteWallet = async (w: Wallet) => {
-    if (
-      !window.confirm(
-        `Delete wallet "${w.name}"? Its past transactions will remain in your history unless deleted separately.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: `Delete "${w.name}"?`,
+      message:
+        "Its past transactions will remain in your history unless deleted separately.",
+      confirmLabel: "Delete Wallet",
+      destructive: true,
+    });
+    if (!ok) return;
     await softDeleteRecord(getLocalDb().wallets, w.id);
     if (activeWalletId === w.id) {
       setActiveWalletId(null);
     }
     setEditingWallet(null);
     setWalletSheetOpen(false);
+    showToast({
+      message: `Deleted wallet "${w.name}"`,
+      onUndo: () => restoreSoftDeletedRecord(getLocalDb().wallets, w.id),
+    });
+  };
+
+  const handleDeleteTransaction = async (tx: WalletTransaction) => {
+    await softDeleteRecord(getLocalDb().walletTransactions, tx.id);
+    showToast({
+      message: `Deleted ${tx.category} entry`,
+      onUndo: () =>
+        restoreSoftDeletedRecord(getLocalDb().walletTransactions, tx.id),
+    });
   };
 
   const activeTitle = effectiveWalletId
@@ -542,12 +563,7 @@ export function WalletModule() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    void softDeleteRecord(
-                                      getLocalDb().walletTransactions,
-                                      tx.id
-                                    )
-                                  }
+                                  onClick={() => void handleDeleteTransaction(tx)}
                                   aria-label="Delete entry"
                                   title="Delete entry"
                                   className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
@@ -612,9 +628,7 @@ export function WalletModule() {
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                void softDeleteRecord(getLocalDb().walletTransactions, tx.id)
-                              }
+                              onClick={() => void handleDeleteTransaction(tx)}
                               aria-label="Delete entry"
                               className="min-h-[36px] min-w-[32px] flex items-center justify-center text-ink-muted hover:text-expense cursor-pointer"
                             >

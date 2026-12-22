@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/components/providers/theme-provider";
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
 import { NativeBridgeProvider } from "@/components/providers/native-bridge-provider";
+import { UiFeedbackHost } from "@/components/ui/ui-feedback-host";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -79,6 +80,7 @@ export default function RootLayout({
           <NativeBridgeProvider />
           <PwaProvider />
           <SmoothScrollProvider>{children}</SmoothScrollProvider>
+          <UiFeedbackHost />
         </ThemeProvider>
       </body>
     </html>
