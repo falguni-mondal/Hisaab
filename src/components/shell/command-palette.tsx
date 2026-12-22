@@ -619,7 +619,7 @@ export function CommandPalette({
         >
           {items.length === 0 ? (
             <div className="py-10 text-center text-xs text-ink-muted">
-              No matches found for &ldquo;{query}&rdquo; across your local vault.
+              No matches found for &ldquo;{query}&rdquo;.
             </div>
           ) : (
             items.map((item, idx) => {

@@ -353,6 +353,7 @@ export function QrScannerView({ active, onComplete }: QrScannerViewProps) {
       <div className="relative overflow-hidden rounded-2xl border border-border bg-black aspect-[4/3] w-full flex items-center justify-center">
         <video
           ref={videoRef}
+          autoPlay
           muted
           playsInline
           className={cn(

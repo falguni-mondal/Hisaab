@@ -3,11 +3,8 @@ import type {
   DebtContact,
   DebtDirection,
   DebtEntry,
-  Paise,
-  PaymentMode,
   Trip,
   TripMember,
-  WalletTransaction,
 } from "@/types/hisaab";
 import type { SettlementTransfer } from "@/modules/trip/settlement-engine";
 
@@ -98,55 +95,4 @@ export async function pushTripTransferToUdhaar(params: {
     await db.debtEntries.add(entry);
     return { status: "created", contactName: contact.name };
   });
-}
-
-/**
- * Idempotent helper for cross-module Wallet credits/debits (Invoice Paid / Debt Settle).
- * Prevents duplicate Wallet rows for the same `sourceRefId`.
- */
-export async function upsertCrossModuleWalletTx(params: {
-  sourceRefId: string;
-  walletId: string;
-  type: "income" | "expense";
-  amount: Paise;
-  category: string;
-  paymentMode: PaymentMode;
-  note: string;
-  date: string;
-}): Promise<"created" | "updated"> {
-  const db = getLocalDb();
-  const matches = await db.walletTransactions
-    .where("sourceRefId")
-    .equals(params.sourceRefId)
-    .toArray();
-  const existing = matches.find((t) => t.deletedAt === null);
-
-  if (existing) {
-    await db.walletTransactions.update(existing.id, {
-      walletId: params.walletId,
-      type: params.type,
-      amount: params.amount,
-      category: params.category,
-      paymentMode: params.paymentMode,
-      note: params.note,
-      date: params.date,
-      ...touchSyncMeta(),
-    });
-    return "updated";
-  }
-
-  const record: WalletTransaction = {
-    ...createSyncMeta(),
-    walletId: params.walletId,
-    toWalletId: null,
-    type: params.type,
-    amount: params.amount,
-    category: params.category,
-    paymentMode: params.paymentMode,
-    note: params.note,
-    date: params.date,
-    sourceRefId: params.sourceRefId,
-  };
-  await db.walletTransactions.add(record);
-  return "created";
 }

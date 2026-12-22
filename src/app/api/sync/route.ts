@@ -24,6 +24,7 @@ export const SYNCABLE_TABLE_NAMES = [
   "calcTapes",
   "chandaBooks",
   "chandaEntries",
+  "chandaExpenses",
   "chandaMembers",
   "chandaMembershipPayments",
   "chandaAuditLogs",
@@ -177,6 +178,7 @@ export async function POST(request: Request) {
 
     return withCors(
       NextResponse.json({
+        userId,
         serverTime,
         pushedCount: changes.length,
         deltas,

@@ -908,9 +908,6 @@ export function InvoiceModule() {
           <h1 className="font-display text-2xl font-bold text-ink">
             Invoice Studio
           </h1>
-          <p className="text-xs text-ink-muted">
-            16 Studio Templates · Clients &amp; Catalog · Partial Payments · GSTR-1 Excel
-          </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -1430,7 +1427,7 @@ export function InvoiceModule() {
               </div>
             ) : (
               <p className="text-[11px] text-ink-muted">
-                Auto-compressed locally in your browser (PNG/JPG/WebP/SVG). Stored offline &amp; synced securely.
+                PNG, JPG, WebP, or SVG.
               </p>
             )}
             {bizLogoError && (

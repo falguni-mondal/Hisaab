@@ -156,13 +156,13 @@ export function TopBar({
           </div>
         </div>
 
-        {/* RIGHT (MOBILE): Clean 3-Action Grouped Pill (QR, Privacy Eye, Preferences / Avatar) */}
+        {/* RIGHT (MOBILE): Clean 3-Action Grouped Pill (QR, Privacy Eye, Settings / Avatar) */}
         <div className="flex md:hidden items-center rounded-2xl border border-border/80 bg-surface/90 p-0.5 gap-0.5 shadow-2xs">
           <button
             type="button"
             onClick={handleOpenQr}
-            aria-label="Open Smart Offline QR Sync"
-            title="Smart Offline QR Sync"
+            aria-label="Open QR Sync"
+            title="QR Sync"
             className="h-10 w-10 flex items-center justify-center rounded-xl text-ink hover:bg-canvas transition-colors cursor-pointer"
           >
             <QrCode className="h-[18px] w-[18px] text-accent" />
@@ -193,8 +193,8 @@ export function TopBar({
           <button
             type="button"
             onClick={handleOpenSettingsClick}
-            aria-label="Open preferences, profile and vault"
-            title="Preferences & Profile"
+            aria-label="Open settings"
+            title="Settings"
             className="h-10 w-10 flex items-center justify-center rounded-xl text-ink hover:bg-canvas transition-colors cursor-pointer"
           >
             {user ? (
@@ -209,12 +209,12 @@ export function TopBar({
 
         {/* RIGHT (DESKTOP): Full Spacious 6-Action Bar */}
         <div className="hidden md:flex items-center gap-1.5">
-          {/* Smart Offline QR Delta Sync */}
+          {/* QR Sync */}
           <button
             type="button"
             onClick={handleOpenQr}
-            aria-label="Open Smart Offline QR Sync"
-            title="Smart Offline QR Sync"
+            aria-label="Open QR Sync"
+            title="QR Sync"
             className="min-h-[44px] min-w-[44px] sm:px-2.5 flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface text-ink hover:border-accent/50 text-xs font-semibold transition-colors cursor-pointer"
           >
             <QrCode className="h-4 w-4 text-accent" />
@@ -226,7 +226,7 @@ export function TopBar({
             type="button"
             onClick={onOpenAuth}
             aria-label={user ? "Cloud sync status" : "Sign in for cloud sync"}
-            title={user ? `Signed in as ${user.email}` : "Optional Cloud Sync"}
+            title={user ? `Signed in as ${user.email}` : "Cloud Sync"}
             className={cn(
               "min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
               user
@@ -298,12 +298,12 @@ export function TopBar({
             <Moon className="absolute h-4 w-4 transition-all duration-300 rotate-0 scale-100 opacity-100 dark:-rotate-90 dark:scale-0 dark:opacity-0" />
           </button>
 
-          {/* Preferences & Vault */}
+          {/* Settings */}
           <button
             type="button"
             onClick={onOpenSettings}
-            aria-label="Open preferences and vault"
-            title="Preferences & Vault"
+            aria-label="Open settings"
+            title="Settings"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-border bg-surface text-ink hover:border-accent/50 transition-colors cursor-pointer"
           >
             <Settings2 className="h-4 w-4" />

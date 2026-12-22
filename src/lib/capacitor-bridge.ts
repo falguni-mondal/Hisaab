@@ -31,6 +31,7 @@ const MIRROR_TABLES = [
   "calcTapes",
   "chandaBooks",
   "chandaEntries",
+  "chandaExpenses",
   "chandaMembers",
   "chandaMembershipPayments",
   "chandaAuditLogs",

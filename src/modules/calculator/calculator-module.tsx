@@ -48,9 +48,6 @@ export function CalculatorModule() {
           <h1 className="font-display text-2xl font-bold text-ink">
             Smart Calculator
           </h1>
-          <p className="text-xs text-ink-muted">
-            Editable paper tape, Indian cash counter &amp; offline financial suite
-          </p>
         </div>
 
         <div className="flex items-center gap-1.5 bg-surface border border-border rounded-2xl p-1">

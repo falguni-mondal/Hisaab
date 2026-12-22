@@ -495,8 +495,8 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Smart Offline QR Sync"
-      description="Share or delta-merge specific books, trips, contacts, invoices, or wallets 100% offline."
+      title="QR Sync"
+      description="Share or import data between nearby devices without internet."
     >
       <div className="space-y-4">
         {/* Top Mode Switcher */}

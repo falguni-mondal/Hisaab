@@ -72,37 +72,62 @@ export async function requestCameraPermission(
     };
   }
 
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+  const constraintLadder: MediaStreamConstraints[] = [
+    {
       video: {
         facingMode: { ideal: "environment" },
         width: { ideal: 1280 },
         height: { ideal: 720 },
       },
       audio: false,
-    });
+    },
+    {
+      video: { facingMode: "environment" },
+      audio: false,
+    },
+    {
+      video: true,
+      audio: false,
+    },
+  ];
 
-    if (options?.keepStream) {
-      return { granted: true, denied: false, stream };
+  let lastError: unknown = null;
+  for (const constraints of constraintLadder) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (options?.keepStream) {
+        return { granted: true, denied: false, stream };
+      }
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      return { granted: true, denied: false };
+    } catch (err) {
+      lastError = err;
+      const name = err instanceof Error ? err.name : "";
+      if (
+        name === "NotAllowedError" ||
+        name === "PermissionDeniedError" ||
+        name === "SecurityError"
+      ) {
+        return {
+          granted: false,
+          denied: true,
+          reason: buildDeniedMessage("camera"),
+        };
+      }
+      // Retry with simpler constraints on OverconstrainedError / NotReadableError
     }
-    for (const track of stream.getTracks()) {
-      track.stop();
-    }
-    return { granted: true, denied: false };
-  } catch (err) {
-    const name = err instanceof Error ? err.name : "";
-    const denied =
-      name === "NotAllowedError" || name === "PermissionDeniedError";
-    return {
-      granted: false,
-      denied,
-      reason: denied
-        ? buildDeniedMessage("camera")
-        : err instanceof Error
-          ? err.message
-          : "Unable to access camera.",
-    };
   }
+
+  return {
+    granted: false,
+    denied: false,
+    reason:
+      lastError instanceof Error
+        ? lastError.message
+        : "Unable to access camera.",
+  };
 }
 
 /**

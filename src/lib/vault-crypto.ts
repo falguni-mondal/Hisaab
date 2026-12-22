@@ -46,6 +46,7 @@ const VAULT_TABLE_NAMES = [
   "calcTapes",
   "chandaBooks",
   "chandaEntries",
+  "chandaExpenses",
   "chandaMembers",
   "chandaMembershipPayments",
   "chandaAuditLogs",

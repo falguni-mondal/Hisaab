@@ -100,7 +100,6 @@ export function LiquidPillNav({
       >
         <div className="px-3 pt-6 mb-6">
           <HisaabLogo size={30} showWordmark />
-          <p className="text-xs text-ink-muted mt-1.5">Smart Finance Suite</p>
         </div>
 
         <nav className="flex flex-col gap-1.5 flex-1">
@@ -155,9 +154,6 @@ export function LiquidPillNav({
               />
             </button>
           )}
-          <div className="px-3 text-[11px] text-ink-muted">
-            Offline-First · Local Vault
-          </div>
         </div>
       </aside>
 

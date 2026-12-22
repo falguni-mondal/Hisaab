@@ -103,7 +103,7 @@ export function WorkspaceShell() {
         if (res?.user) {
           persistCachedAuthUser(res.user);
           setUser(res.user);
-          void syncNow();
+          void syncNow({ userId: res.user.id });
         } else {
           await clearNativeToken();
           setUser(null);
@@ -133,10 +133,10 @@ export function WorkspaceShell() {
       const now = Date.now();
       if (now - lastForegroundSyncRef.current < 30_000) return;
       lastForegroundSyncRef.current = now;
-      void syncNow();
+      void syncNow({ userId: user.id });
     };
 
-    const handleOnline = () => void syncNow();
+    const handleOnline = () => void syncNow({ userId: user.id });
 
     document.addEventListener("visibilitychange", triggerForegroundSync);
     window.addEventListener("online", handleOnline);

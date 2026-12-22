@@ -12,7 +12,6 @@ import {
   LogOut,
   MailCheck,
   RefreshCw,
-  ShieldCheck,
   Trash2,
   UserCircle2,
 } from "lucide-react";
@@ -25,7 +24,9 @@ import {
   persistCachedAuthUser,
 } from "@/lib/api-fetch";
 import {
+  clearAllLocalUserData,
   countPendingSyncRecords,
+  markAllLocalRecordsPending,
   subscribeSyncStatus,
   syncNow,
   type SyncStatusSnapshot,
@@ -100,6 +101,7 @@ export function AuthSheet({
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmSignOutPending, setConfirmSignOutPending] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -123,6 +125,7 @@ export function AuthSheet({
       setError(null);
       setNotice(null);
       setConfirmDelete(false);
+      setConfirmSignOutPending(null);
       setShowPassword(false);
     }
     return unsub;
@@ -384,15 +387,33 @@ export function AuthSheet({
     }
   };
 
-  const handleSignOut = async () => {
+  const handleSignOut = async (force = false) => {
+    setError(null);
     setSubmitting(true);
     try {
-      await apiFetch("/api/auth/sign-out", { method: "POST", body: "{}" });
-    } catch {
-      // Even if offline, still clear local session token and cached user
-    } finally {
+      // Flush pending local changes to cloud BEFORE clearing local device data
+      if (!force && user) {
+        const snap = await syncNow({ userId: user.id });
+        if (
+          (snap.state === "offline" || snap.state === "error") &&
+          snap.pendingCount > 0
+        ) {
+          setConfirmSignOutPending(snap.pendingCount);
+          return;
+        }
+      }
+
+      try {
+        await apiFetch("/api/auth/sign-out", { method: "POST", body: "{}" });
+      } catch {
+        // Even if offline, still clear local session & device cache
+      }
+
+      await clearAllLocalUserData();
       await clearNativeToken();
+      setConfirmSignOutPending(null);
       onAuthChanged(null);
+    } finally {
       setSubmitting(false);
     }
   };
@@ -405,6 +426,9 @@ export function AuthSheet({
         method: "POST",
         body: JSON.stringify({}),
       });
+      // Keep local device data intact, but mark every record pending so signing
+      // into a new account immediately uploads all local records to the cloud.
+      await markAllLocalRecordsPending();
       await clearNativeToken();
       onAuthChanged(null);
       setConfirmDelete(false);
@@ -423,11 +447,11 @@ export function AuthSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={user ? "Cloud Sync & Account" : "Optional Cloud Sync"}
+      title={user ? "Account & Cloud Sync" : "Cloud Sync"}
       description={
         user
-          ? "Local-first Dexie + Neon Postgres delta sync"
-          : "Hisaab works 100% offline. Sign in only if you want multi-device sync."
+          ? "Your data syncs automatically across devices."
+          : "Sign in to back up and sync across devices."
       }
     >
       {user ? (
@@ -486,7 +510,7 @@ export function AuthSheet({
             <button
               type="button"
               disabled={syncSnap.state === "syncing"}
-              onClick={() => void syncNow()}
+              onClick={() => void syncNow({ userId: user.id })}
               className="min-h-[46px] rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
@@ -500,14 +524,45 @@ export function AuthSheet({
 
             <button
               type="button"
-              disabled={submitting}
-              onClick={() => void handleSignOut()}
+              disabled={submitting || syncSnap.state === "syncing"}
+              onClick={() => void handleSignOut(false)}
               className="min-h-[46px] rounded-xl bg-expense/12 text-expense text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <LogOut className="h-4 w-4" />
-              Sign Out
+              {submitting ? "Signing Out..." : "Sign Out"}
             </button>
           </div>
+
+          {confirmSignOutPending !== null && (
+            <div className="rounded-xl border border-warning/40 bg-warning/10 p-3 space-y-2.5">
+              <p className="text-xs text-ink">
+                <strong className="font-semibold">
+                  {confirmSignOutPending} unsynced local{" "}
+                  {confirmSignOutPending === 1 ? "change" : "changes"}
+                </strong>{" "}
+                could not reach the cloud yet. Signing out will clear local data
+                on this device.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirmSignOutPending(null)}
+                  className="min-h-[40px] rounded-lg border border-border bg-surface text-xs font-semibold text-ink cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleSignOut(true)}
+                  className="min-h-[40px] rounded-lg bg-expense text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Sign Out &amp; Clear Anyway
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="pt-2 border-t border-border">
             {!confirmDelete ? (
@@ -523,7 +578,7 @@ export function AuthSheet({
               <div className="rounded-xl border border-expense/30 bg-expense/6 p-3 space-y-2.5">
                 <p className="text-xs text-ink">
                   This permanently deletes your cloud account and synced cloud
-                  records. Your local on-device records remain untouched.
+                  data. Your data on this device stays untouched.
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -930,15 +985,14 @@ export function AuthSheet({
                   : "Sign In & Sync"}
             </button>
 
-            <p className="text-[11px] text-ink-muted flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-accent shrink-0" />
-              Real email required (6-digit OTP). Local data stays on-device first.
-            </p>
-
             <p className="text-[11px] text-ink-muted text-center pt-1">
               By continuing, you agree to our{" "}
               <a
-                href="/terms"
+                href={
+                  isNative
+                    ? `${(process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "")}/terms`
+                    : "/terms"
+                }
                 target="_blank"
                 rel="noreferrer"
                 className="text-accent hover:underline"
@@ -947,7 +1001,11 @@ export function AuthSheet({
               </a>{" "}
               &amp;{" "}
               <a
-                href="/privacy"
+                href={
+                  isNative
+                    ? `${(process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "")}/privacy`
+                    : "/privacy"
+                }
                 target="_blank"
                 rel="noreferrer"
                 className="text-accent hover:underline"

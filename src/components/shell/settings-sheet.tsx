@@ -200,8 +200,7 @@ export function SettingsSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Preferences & Local Vault"
-      description="Numbering format, local PIN security, and AES-256 encrypted backups."
+      title="Settings"
     >
       <div className="space-y-6">
         {/* Quick Launch: Global Search & Net-Worth Pulse */}
@@ -271,11 +270,11 @@ export function SettingsSheet({
                     </div>
                     <div className="text-[11px] text-ink-muted truncate">
                       {!user
-                        ? "Local-only · Optional Neon cloud backup"
+                        ? "Back up & sync across devices"
                         : syncState === "syncing"
                           ? "Syncing with cloud..."
                           : syncState === "offline"
-                            ? "Offline · Changes saved locally"
+                            ? "Offline · Changes saved on device"
                             : `${user.email} · Synced`}
                     </div>
                   </div>
@@ -310,7 +309,7 @@ export function SettingsSheet({
               Device Permissions
             </h3>
             <p className="text-[11px] text-ink-muted">
-              Used for QR Sync camera scanner &amp; Voice Quick-Add (Web &amp; APK).
+              Used for QR scanner and voice entry.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -426,12 +425,12 @@ export function SettingsSheet({
           </div>
         </section>
 
-        {/* 3. Local PIN Lock */}
+        {/* 3. PIN Lock */}
         <section className="space-y-2.5 pt-2 border-t border-border">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-sm font-semibold text-ink flex items-center gap-1.5">
               <Lock className="h-4 w-4 text-accent" />
-              Local PIN Lock
+              PIN Lock
             </h3>
             <span className="text-[11px] font-medium text-ink-muted">
               {pinEnabled ? "Active" : "Off"}
@@ -509,11 +508,11 @@ export function SettingsSheet({
           {pinMsg && <p className="text-xs text-ink-muted">{pinMsg}</p>}
         </section>
 
-        {/* 4. Encrypted JSON Vault Backup */}
+        {/* 4. Encrypted Backup */}
         <section className="space-y-2.5 pt-2 border-t border-border">
           <h3 className="font-display text-sm font-semibold text-ink flex items-center gap-1.5">
             <ShieldCheck className="h-4 w-4 text-accent" />
-            Encrypted JSON Vault (AES-256)
+            Encrypted Backup
           </h3>
 
           <div className="relative">

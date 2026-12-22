@@ -412,9 +412,6 @@ export function DebtModule() {
           <h1 className="font-display text-2xl font-bold text-ink">
             Udhaar / Len-Den
           </h1>
-          <p className="text-xs text-ink-muted">
-            Person Passbooks · Interest &amp; Aging · WhatsApp Reminders
-          </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

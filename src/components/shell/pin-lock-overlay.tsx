@@ -146,7 +146,7 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
             Unlock Hisaab
           </h2>
           <p className="text-xs text-ink-muted mt-1">
-            Enter your 4–6 digit local vault PIN
+            Enter your 4–6 digit PIN
           </p>
         </div>
 

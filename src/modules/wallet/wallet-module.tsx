@@ -294,9 +294,6 @@ export function WalletModule() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">Wallet</h1>
-          <p className="text-xs text-ink-muted">
-            Opening Capital Guard · Inter-Wallet Transfers · Burn Rate
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

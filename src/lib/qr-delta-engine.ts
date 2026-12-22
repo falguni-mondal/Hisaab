@@ -5,6 +5,7 @@ import type {
   ChandaAuditLog,
   ChandaBook,
   ChandaEntry,
+  ChandaExpense,
   ChandaMember,
   ChandaMembershipPayment,
   DebtContact,
@@ -87,6 +88,7 @@ export interface QrDeltaTablesPayload {
   calcTapes?: CalcTape[];
   chandaBooks?: ChandaBook[];
   chandaEntries?: ChandaEntry[];
+  chandaExpenses?: ChandaExpense[];
   chandaMembers?: ChandaMember[];
   chandaMembershipPayments?: ChandaMembershipPayment[];
   chandaAuditLogs?: ChandaAuditLog[];
@@ -164,6 +166,7 @@ const TABLE_LABELS: Record<QrTableKey, string> = {
   calcTapes: "Calculator Tapes",
   chandaBooks: "Books",
   chandaEntries: "Book Entries",
+  chandaExpenses: "Book Expenses",
   chandaMembers: "Members",
   chandaMembershipPayments: "Membership Payments",
   chandaAuditLogs: "Audit Logs",
@@ -185,6 +188,7 @@ const ALL_QR_TABLE_KEYS: readonly QrTableKey[] = [
   "calcTapes",
   "chandaBooks",
   "chandaEntries",
+  "chandaExpenses",
   "chandaMembers",
   "chandaMembershipPayments",
   "chandaAuditLogs",
@@ -366,6 +370,25 @@ export async function buildQrDeltaPackage(scope: QrShareScope): Promise<QrDeltaP
         chandaBooks: [book],
         chandaEntries: filteredEntries,
       };
+
+      if (scope.rowFilter !== "selected") {
+        const allBookExpenses = await db.chandaExpenses
+          .where("bookId")
+          .equals(book.id)
+          .toArray();
+        const filteredExpenses =
+          scope.rowFilter === "since" && scope.sinceDate
+            ? filterByDateOrSelection(
+                allBookExpenses,
+                "since",
+                (e) => e.date,
+                scope.sinceDate
+              )
+            : allBookExpenses;
+        if (filteredExpenses.length > 0) {
+          tables.chandaExpenses = filteredExpenses;
+        }
+      }
 
       if (scope.includeMembers) {
         const members = await db.chandaMembers.where("bookId").equals(book.id).toArray();
