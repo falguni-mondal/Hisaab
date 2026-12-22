@@ -165,10 +165,38 @@ export interface YearlyPersonRow {
   totalDue: Paise;
 }
 
+export interface YearlyDonationRow {
+  id: string;
+  serialNo: number;
+  name: string;
+  phone: string;
+  target: Paise;
+  paid: Paise;
+  due: Paise;
+  receiptNo: string;
+  date: string;
+}
+
+export interface YearlyMembershipRow {
+  memberId: string;
+  serialNo: number;
+  name: string;
+  phone: string;
+  expected: Paise;
+  paid: Paise;
+  due: Paise;
+  slotsPaid: number;
+  totalSlots: number;
+}
+
 export interface YearlyArchiveSummary {
+  bookId: string;
+  bookTitle: string;
+  bookType: ChandaBook["bookType"];
   year: number;
   chandaTarget: Paise;
   chandaCollected: Paise;
+  membershipExpected: Paise;
   membershipCollected: Paise;
   combinedTotal: Paise;
   yoyGrowthPct: number | null;
@@ -178,6 +206,8 @@ export interface YearlyArchiveSummary {
   netSurplus: Paise;
   donorCount: number;
   memberPaidCount: number;
+  donationRows: YearlyDonationRow[];
+  membershipRows: YearlyMembershipRow[];
   rows: YearlyPersonRow[];
 }
 
@@ -205,12 +235,15 @@ export function computeYearlyArchives(params: {
 
   const memberById = new Map(members.map((m) => [m.id, m]));
   const ascYears = Array.from(yearSet).sort((a, b) => a - b);
+  const periodsPerYear = getPeriodsForYear(book.year, book.billingCycle).length;
 
   const summariesAsc: YearlyArchiveSummary[] = [];
 
   for (let i = 0; i < ascYears.length; i++) {
     const year = ascYears[i];
-    const yearEntries = allEntries.filter((e) => e.year === year);
+    const yearEntries = allEntries
+      .filter((e) => e.year === year)
+      .sort((a, b) => a.serialNo - b.serialNo || a.createdAt - b.createdAt);
     const yearPayments = allPayments.filter((p) => p.year === year);
     const yearExpenses = allExpenses
       .filter((ex) => ex.year === year)
@@ -234,9 +267,70 @@ export function computeYearlyArchives(params: {
         : (expensesByYear[year] ?? (year === book.year ? book.linkedEventExpenses : 0));
     const netSurplus = combinedTotal - linkedExpenses;
 
-    // Combine Chanda entries + Membership payments per person (normalized name key)
-    const rowMap = new Map<string, YearlyPersonRow>();
+    // 1. Separate Donation / Ledger Rows (NEVER merged with membership)
+    const donationRows: YearlyDonationRow[] = yearEntries.map((e, idx) => ({
+      id: e.id,
+      serialNo: e.serialNo || idx + 1,
+      name: e.name,
+      phone: e.phone ?? "",
+      target: e.payToAmount,
+      paid: e.paidAmount,
+      due: Math.max(0, e.payToAmount - e.paidAmount),
+      receiptNo: e.receiptNo,
+      date: e.date,
+    }));
 
+    // 2. Separate Membership Rows (one row per member for that year)
+    const paymentsByMember = new Map<string, ChandaMembershipPayment[]>();
+    for (const p of yearPayments) {
+      const list = paymentsByMember.get(p.memberId) ?? [];
+      list.push(p);
+      paymentsByMember.set(p.memberId, list);
+    }
+
+    const membershipRows: YearlyMembershipRow[] = [];
+    let membershipExpected = 0;
+    const paidMemberIds = new Set<string>();
+
+    for (const member of members) {
+      const mPayments = paymentsByMember.get(member.id) ?? [];
+      if (!member.active && mPayments.length === 0) continue;
+
+      const basePeriodFee = getExpectedPeriodFee(member.monthlyFee, book.billingCycle);
+      const paid = sumPaise(mPayments.map((p) => p.paidAmount));
+      if (paid > 0) paidMemberIds.add(member.id);
+
+      const slotsPaid = mPayments.filter((p) => {
+        const target = p.expectedAmount > 0 ? p.expectedAmount : basePeriodFee;
+        return p.paidAmount > 0 && (target <= 0 || p.paidAmount >= target);
+      }).length;
+
+      // Sum expected across periods using per-slot overrides where present
+      let expectedForMember = 0;
+      const paidKeys = new Set(mPayments.map((p) => p.periodKey));
+      for (const p of mPayments) {
+        expectedForMember += p.expectedAmount > 0 ? p.expectedAmount : basePeriodFee;
+      }
+      const missingSlots = Math.max(0, periodsPerYear - paidKeys.size);
+      expectedForMember += missingSlots * basePeriodFee;
+
+      membershipExpected += expectedForMember;
+
+      membershipRows.push({
+        memberId: member.id,
+        serialNo: member.serialNo || membershipRows.length + 1,
+        name: member.name,
+        phone: member.phone,
+        expected: expectedForMember,
+        paid,
+        due: Math.max(0, expectedForMember - paid),
+        slotsPaid,
+        totalSlots: periodsPerYear,
+      });
+    }
+
+    // Legacy combined rows kept only for backward compatibility
+    const rowMap = new Map<string, YearlyPersonRow>();
     for (const e of yearEntries) {
       const norm = e.name.trim().toLowerCase();
       const existing = rowMap.get(norm);
@@ -260,10 +354,7 @@ export function computeYearlyArchives(params: {
         });
       }
     }
-
-    const paidMemberIds = new Set<string>();
     for (const p of yearPayments) {
-      if (p.paidAmount > 0) paidMemberIds.add(p.memberId);
       const member = memberById.get(p.memberId);
       if (!member) continue;
       const norm = member.name.trim().toLowerCase();
@@ -289,9 +380,13 @@ export function computeYearlyArchives(params: {
     }
 
     summariesAsc.push({
+      bookId: book.id,
+      bookTitle: book.title,
+      bookType: book.bookType,
       year,
       chandaTarget,
       chandaCollected,
+      membershipExpected,
       membershipCollected,
       combinedTotal,
       yoyGrowthPct,
@@ -301,6 +396,8 @@ export function computeYearlyArchives(params: {
       netSurplus,
       donorCount: yearEntries.filter((e) => e.paidAmount > 0).length,
       memberPaidCount: paidMemberIds.size,
+      donationRows,
+      membershipRows: membershipRows.sort((a, b) => a.serialNo - b.serialNo),
       rows: Array.from(rowMap.values()).sort((a, b) => a.serialNo - b.serialNo),
     });
   }

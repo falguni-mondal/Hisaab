@@ -1234,6 +1234,16 @@ export function ChandaModule() {
                 }));
                 setSubTab("entries");
               }}
+              onSelectBook={(bookId, year) => {
+                setStoreActiveBookId(bookId);
+                if (year) {
+                  setSelectedYearOverride((prev) => ({
+                    ...prev,
+                    [bookId]: year,
+                  }));
+                }
+                setSubTab("entries");
+              }}
               onLogAudit={logAudit}
             />
           ) : (
