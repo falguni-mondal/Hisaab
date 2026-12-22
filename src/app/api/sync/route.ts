@@ -55,6 +55,8 @@ function extractPrimaryPaise(payload: Record<string, unknown>): number {
     payload.paidAmount,
     payload.totalAmount,
     payload.openingCapital,
+    payload.targetAmount,
+    payload.savedAmount,
   ];
   for (const val of candidates) {
     if (typeof val === "number" && Number.isSafeInteger(val)) {

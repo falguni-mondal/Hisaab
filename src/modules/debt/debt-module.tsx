@@ -626,17 +626,8 @@ export function DebtModule() {
         entries={entries}
         payments={payments}
         wallets={wallets}
-        onAddEntryForContact={(cid) => {
-          openNewEntry(cid);
-        }}
-        onEditContact={(c) => {
-          openEditContact(c);
-        }}
         onDeleteContact={(c) => {
           void handleDeleteContact(c);
-        }}
-        onEditEntry={(entry) => {
-          openEditEntry(entry);
         }}
       />
     </section>
