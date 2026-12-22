@@ -7,12 +7,15 @@ import {
   Building2,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   FileCode2,
   FileSpreadsheet,
   FileText,
+  Filter,
   ImagePlus,
   LayoutTemplate,
+  MoreHorizontal,
   Package,
   Palette,
   Pencil,
@@ -25,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
@@ -943,23 +947,32 @@ export function InvoiceModule() {
                   />
                 </div>
 
-                <div className="flex items-center gap-1 rounded-xl bg-surface border border-border p-0.5">
-                  {(["all", "unpaid", "paid"] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStatusFilter(st)}
-                      className={cn(
-                        "min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold capitalize cursor-pointer transition-colors",
-                        statusFilter === st
-                          ? "bg-accent text-accent-fg"
-                          : "text-ink-muted hover:text-ink"
-                      )}
-                    >
-                      {st}
-                    </button>
-                  ))}
-                </div>
+                <CustomDropdown
+                  label="Filter"
+                  icon={<Filter className="h-3.5 w-3.5 text-accent" />}
+                  activeDot={statusFilter !== "all"}
+                  size="sm"
+                  items={[
+                    {
+                      id: "all",
+                      label: "All Invoices",
+                      selected: statusFilter === "all",
+                      onSelect: () => setStatusFilter("all"),
+                    },
+                    {
+                      id: "unpaid",
+                      label: "Unpaid / Partial",
+                      selected: statusFilter === "unpaid",
+                      onSelect: () => setStatusFilter("unpaid"),
+                    },
+                    {
+                      id: "paid",
+                      label: "Paid",
+                      selected: statusFilter === "paid",
+                      onSelect: () => setStatusFilter("paid"),
+                    },
+                  ]}
+                />
 
                 <select
                   value={monthFilter}
@@ -1082,60 +1095,49 @@ export function InvoiceModule() {
                               <Eye className="h-3.5 w-3.5 text-accent" />{" "}
                               Preview
                             </button>
-                            <button
-                              type="button"
+                            <CustomDropdown
+                              label={isBusy ? "Working..." : "Export & Print"}
+                              icon={<Download className="h-3.5 w-3.5 text-accent" />}
+                              size="sm"
+                              variant="canvas"
                               disabled={isBusy}
-                              onClick={() => void runInvoiceAction(inv, "pdf")}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                            >
-                              <FileText className="h-3.5 w-3.5 text-accent" />{" "}
-                              PDF
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void runInvoiceAction(inv, "docx")}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                            >
-                              <FileCode2 className="h-3.5 w-3.5 text-accent" />{" "}
-                              Word
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void runInvoiceAction(inv, "a4")}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                            >
-                              <Printer className="h-3.5 w-3.5" /> A4
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void runInvoiceAction(inv, "80mm")}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink cursor-pointer"
-                            >
-                              80mm
-                            </button>
+                              items={[
+                                {
+                                  id: "pdf",
+                                  label: "Export PDF",
+                                  icon: <FileText className="h-3.5 w-3.5 text-accent" />,
+                                  onSelect: () => void runInvoiceAction(inv, "pdf"),
+                                },
+                                {
+                                  id: "docx",
+                                  label: "Export Word (.docx)",
+                                  icon: <FileCode2 className="h-3.5 w-3.5 text-accent" />,
+                                  onSelect: () => void runInvoiceAction(inv, "docx"),
+                                },
+                                {
+                                  id: "a4",
+                                  label: "Print A4",
+                                  icon: <Printer className="h-3.5 w-3.5" />,
+                                  dividerBefore: true,
+                                  onSelect: () => void runInvoiceAction(inv, "a4"),
+                                },
+                                {
+                                  id: "80mm",
+                                  label: "Thermal Print (80mm)",
+                                  icon: <Printer className="h-3.5 w-3.5" />,
+                                  onSelect: () => void runInvoiceAction(inv, "80mm"),
+                                },
+                                {
+                                  id: "58mm",
+                                  label: "Thermal Print (58mm)",
+                                  icon: <Printer className="h-3.5 w-3.5" />,
+                                  onSelect: () => void runInvoiceAction(inv, "58mm"),
+                                },
+                              ]}
+                            />
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicateInvoice(inv)}
-                              aria-label="Duplicate invoice"
-                              title="Duplicate invoice"
-                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                            >
-                              <Copy className="h-3.5 w-3.5" /> Duplicate
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditInvoice(inv)}
-                              aria-label="Edit invoice"
-                              className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 cursor-pointer"
-                            >
-                              <Pencil className="h-3.5 w-3.5" /> Edit
-                            </button>
                             {inv.status !== "paid" && (
                               <button
                                 type="button"
@@ -1148,19 +1150,39 @@ export function InvoiceModule() {
                                   : "Record Payment"}
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void softDeleteRecord(
-                                  getLocalDb().invoices,
-                                  inv.id
-                                )
-                              }
-                              aria-label="Delete invoice"
-                              className="p-1.5 text-ink-muted hover:text-expense cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <CustomDropdown
+                              label="Actions"
+                              icon={<MoreHorizontal className="h-3.5 w-3.5" />}
+                              size="sm"
+                              variant="canvas"
+                              align="right"
+                              items={[
+                                {
+                                  id: "edit",
+                                  label: "Edit Invoice",
+                                  icon: <Pencil className="h-3.5 w-3.5" />,
+                                  onSelect: () => openEditInvoice(inv),
+                                },
+                                {
+                                  id: "duplicate",
+                                  label: "Duplicate Invoice",
+                                  icon: <Copy className="h-3.5 w-3.5" />,
+                                  onSelect: () => handleDuplicateInvoice(inv),
+                                },
+                                {
+                                  id: "delete",
+                                  label: "Delete Invoice",
+                                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                                  danger: true,
+                                  dividerBefore: true,
+                                  onSelect: () =>
+                                    void softDeleteRecord(
+                                      getLocalDb().invoices,
+                                      inv.id
+                                    ),
+                                },
+                              ]}
+                            />
                           </div>
                         </div>
                       </div>

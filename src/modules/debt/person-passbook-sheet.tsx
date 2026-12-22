@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, FileText, MessageCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { CheckCircle2, FileText, Globe, MessageCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
@@ -289,29 +290,31 @@ export function PersonPassbookSheet({
           {/* 1-Tap Multilingual WhatsApp Reminder */}
           {netBalance > 0 && (
             <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-1">
-                {(
-                  [
-                    { id: "en", label: "EN" },
-                    { id: "hi", label: "हिन्दी" },
-                    { id: "bn", label: "বাংলা" },
-                  ] as const
-                ).map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => setLang(l.id)}
-                    className={cn(
-                      "px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer",
-                      lang === l.id
-                        ? "bg-accent text-accent-fg border-accent"
-                        : "bg-surface text-ink-muted border-border"
-                    )}
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </div>
+              <CustomDropdown
+                label="Language"
+                icon={<Globe className="h-3.5 w-3.5 text-accent" />}
+                size="sm"
+                items={[
+                  {
+                    id: "en",
+                    label: "English",
+                    selected: lang === "en",
+                    onSelect: () => setLang("en"),
+                  },
+                  {
+                    id: "hi",
+                    label: "हिन्दी (Hindi)",
+                    selected: lang === "hi",
+                    onSelect: () => setLang("hi"),
+                  },
+                  {
+                    id: "bn",
+                    label: "বাংলা (Bengali)",
+                    selected: lang === "bn",
+                    onSelect: () => setLang("bn"),
+                  },
+                ]}
+              />
               <button
                 type="button"
                 onClick={openWhatsApp}

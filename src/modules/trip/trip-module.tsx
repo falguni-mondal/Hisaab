@@ -9,11 +9,13 @@ import {
   Coins,
   FileText,
   MessageCircle,
+  MoreHorizontal,
   Pencil,
   Plane,
   Plus,
   Receipt,
   Scale,
+  Settings,
   Smartphone,
   Trash2,
   UserPlus,
@@ -21,6 +23,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
@@ -347,69 +350,80 @@ export function TripModule() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <CustomDropdown
+            label="Trips"
+            icon={<Plane className="h-3.5 w-3.5 text-accent" />}
+            badge={trips?.length ?? 0}
+            items={[
+              ...(trips ?? []).map((t) => ({
+                id: t.id,
+                label: t.title,
+                sublabel: `${t.startDate} → ${t.endDate}`,
+                icon: <Plane className="h-3.5 w-3.5 text-ink-muted" />,
+                selected: activeTrip?.id === t.id,
+                onSelect: () => setActiveTripId(t.id),
+              })),
+              {
+                id: "new-trip",
+                label: "New Trip",
+                icon: <Plus className="h-3.5 w-3.5 text-accent" />,
+                dividerBefore: (trips?.length ?? 0) > 0,
+                onSelect: openCreateTrip,
+              },
+            ]}
+          />
+
           {activeTrip && (
-            <>
-              <button
-                type="button"
-                onClick={() => setMemberSheetOpen(true)}
-                className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent flex items-center gap-1.5 cursor-pointer"
-              >
-                <Users className="h-4 w-4 text-accent" />
-                Members ({safeMembers.length})
-              </button>
-              {activeTrip.kittyEnabled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKMemberId(safeMembers[0]?.id ?? "");
-                    setKittySheetOpen(true);
-                  }}
-                  className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Coins className="h-4 w-4 text-warning" />
-                  Kitty Pool
-                </button>
-              )}
-            </>
+            <CustomDropdown
+              label="Actions"
+              icon={<MoreHorizontal className="h-3.5 w-3.5 text-accent" />}
+              align="right"
+              items={[
+                {
+                  id: "members",
+                  label: `Members (${safeMembers.length})`,
+                  icon: <Users className="h-3.5 w-3.5 text-accent" />,
+                  onSelect: () => setMemberSheetOpen(true),
+                },
+                ...(activeTrip.kittyEnabled
+                  ? [
+                      {
+                        id: "kitty",
+                        label: "Kitty Pool",
+                        icon: <Coins className="h-3.5 w-3.5 text-warning" />,
+                        onSelect: () => {
+                          setKMemberId(safeMembers[0]?.id ?? "");
+                          setKittySheetOpen(true);
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: "whatsapp",
+                  label: "WhatsApp Summary",
+                  icon: <MessageCircle className="h-3.5 w-3.5 text-income" />,
+                  dividerBefore: true,
+                  onSelect: handleWhatsAppSummary,
+                },
+                {
+                  id: "pdf",
+                  label: exportingPdf ? "Exporting PDF..." : "Export PDF",
+                  icon: <FileText className="h-3.5 w-3.5 text-expense" />,
+                  disabled: exportingPdf,
+                  onSelect: () => void handlePdfExport(),
+                },
+                {
+                  id: "settings",
+                  label: "Trip Settings",
+                  icon: <Settings className="h-3.5 w-3.5 text-ink-muted" />,
+                  dividerBefore: true,
+                  onSelect: () => openEditTrip(activeTrip),
+                },
+              ]}
+            />
           )}
-          <button
-            type="button"
-            onClick={openCreateTrip}
-            className="min-h-[42px] px-3.5 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            New Trip
-          </button>
         </div>
       </div>
-
-      {/* Trip Switcher Strip */}
-      {trips && trips.length > 0 && (
-        <div
-          data-lenis-prevent=""
-          className="flex items-center gap-2 overflow-x-auto pb-1"
-        >
-          {trips.map((t) => {
-            const selected = activeTrip?.id === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTripId(t.id)}
-                className={cn(
-                  "shrink-0 min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 cursor-pointer",
-                  selected
-                    ? "bg-ink text-surface border-ink"
-                    : "bg-surface text-ink border-border hover:border-accent/60"
-                )}
-              >
-                <Plane className="h-3.5 w-3.5 opacity-80" />
-                <span>{t.title}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {/* Empty State */}
       {trips && trips.length === 0 && (
@@ -542,32 +556,9 @@ export function TripModule() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleWhatsAppSummary}
-                className="min-h-[36px] px-3 rounded-xl bg-income/12 text-income text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <MessageCircle className="h-3.5 w-3.5" />
-                WhatsApp Card
-              </button>
-              <button
-                type="button"
-                disabled={exportingPdf}
-                onClick={() => void handlePdfExport()}
-                className="min-h-[36px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <FileText className="h-3.5 w-3.5 text-expense" />
-                {exportingPdf ? "..." : "PDF"}
-              </button>
-              <button
-                type="button"
-                onClick={() => openEditTrip(activeTrip)}
-                className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-border text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
-              >
-                Settings
-              </button>
-            </div>
+            <span className="text-xs font-semibold text-ink-muted truncate">
+              {activeTrip.title}
+            </span>
           </div>
 
           {/* Prompt to Add Members First */}

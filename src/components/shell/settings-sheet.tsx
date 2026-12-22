@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Camera,
   ChevronRight,
   Cloud,
   CloudOff,
@@ -9,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Mic,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -27,6 +29,12 @@ import {
   verifyLocalPin,
 } from "@/lib/vault-crypto";
 import { exportFile } from "@/lib/export-file";
+import {
+  queryHardwarePermission,
+  requestCameraPermission,
+  requestMicrophonePermission,
+  type HardwarePermissionState,
+} from "@/lib/hardware-permissions";
 import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -74,6 +82,40 @@ export function SettingsSheet({
   const [vaultMsg, setVaultMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Hardware permission state (Web & Android APK)
+  const [cameraPerm, setCameraPerm] = useState<HardwarePermissionState>("prompt");
+  const [micPerm, setMicPerm] = useState<HardwarePermissionState>("prompt");
+  const [permMsg, setPermMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setPermMsg(null);
+    void queryHardwarePermission("camera").then(setCameraPerm);
+    void queryHardwarePermission("microphone").then(setMicPerm);
+  }, [open]);
+
+  const handleRequestCamera = async () => {
+    setPermMsg(null);
+    const res = await requestCameraPermission({ keepStream: false });
+    setCameraPerm(res.granted ? "granted" : res.denied ? "denied" : "prompt");
+    setPermMsg(
+      res.granted
+        ? "Camera permission granted."
+        : res.reason || "Camera permission not granted."
+    );
+  };
+
+  const handleRequestMic = async () => {
+    setPermMsg(null);
+    const res = await requestMicrophonePermission();
+    setMicPerm(res.granted ? "granted" : res.denied ? "denied" : "prompt");
+    setPermMsg(
+      res.granted
+        ? "Microphone permission granted."
+        : res.reason || "Microphone permission not granted."
+    );
+  };
 
   const handleSavePin = async () => {
     setPinMsg(null);
@@ -259,6 +301,65 @@ export function SettingsSheet({
             )}
           </section>
         )}
+
+        {/* Device Hardware Permissions (Web & Android APK) */}
+        <section className="rounded-2xl bg-canvas border border-border p-3.5 space-y-2.5">
+          <div>
+            <h3 className="font-display text-xs font-bold text-ink">
+              Device Permissions
+            </h3>
+            <p className="text-[11px] text-ink-muted">
+              Used for QR Sync camera scanner &amp; Voice Quick-Add (Web &amp; APK).
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRequestCamera()}
+              className={cn(
+                "min-h-[42px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer",
+                cameraPerm === "granted"
+                  ? "bg-income/10 border-income/30 text-income"
+                  : "bg-surface border-border text-ink hover:border-accent/50"
+              )}
+            >
+              <span className="flex items-center gap-1.5">
+                <Camera className="h-3.5 w-3.5" /> Camera
+              </span>
+              <span className="text-[10px] uppercase font-mono">
+                {cameraPerm === "granted"
+                  ? "On"
+                  : cameraPerm === "denied"
+                    ? "Blocked"
+                    : "Allow"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRequestMic()}
+              className={cn(
+                "min-h-[42px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer",
+                micPerm === "granted"
+                  ? "bg-income/10 border-income/30 text-income"
+                  : "bg-surface border-border text-ink hover:border-accent/50"
+              )}
+            >
+              <span className="flex items-center gap-1.5">
+                <Mic className="h-3.5 w-3.5" /> Mic
+              </span>
+              <span className="text-[10px] uppercase font-mono">
+                {micPerm === "granted"
+                  ? "On"
+                  : micPerm === "denied"
+                    ? "Blocked"
+                    : "Allow"}
+              </span>
+            </button>
+          </div>
+          {permMsg && (
+            <p className="text-[11px] text-ink-muted">{permMsg}</p>
+          )}
+        </section>
 
         {/* 1. Numbering System */}
         <section className="space-y-2">

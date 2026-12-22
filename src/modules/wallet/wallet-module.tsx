@@ -5,9 +5,11 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowLeftRight,
   BarChart3,
+  Download,
   Edit3,
   FileSpreadsheet,
   FileText,
+  Layers,
   List,
   Pencil,
   Plus,
@@ -19,8 +21,10 @@ import {
 import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
+import { formatCurrency } from "@/lib/money";
 import { QuickEntrySheet } from "@/modules/wallet/quick-entry-sheet";
 import { SmartImportSheet } from "@/modules/wallet/smart-import-sheet";
 import { WalletAnalytics } from "@/modules/wallet/wallet-analytics";
@@ -275,44 +279,76 @@ export function WalletModule() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex bg-surface border border-border rounded-xl p-1">
-            <button
-              type="button"
-              onClick={() => setView("ledger")}
-              className={cn(
-                "min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
-                view === "ledger" ? "bg-accent text-accent-fg" : "text-ink-muted"
-              )}
-            >
-              <List className="h-3.5 w-3.5" /> Ledger
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("analytics")}
-              className={cn(
-                "min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
-                view === "analytics" ? "bg-accent text-accent-fg" : "text-ink-muted"
-              )}
-            >
-              <BarChart3 className="h-3.5 w-3.5" /> Analytics
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("goals")}
-              className={cn(
-                "min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer",
-                view === "goals" ? "bg-accent text-accent-fg" : "text-ink-muted"
-              )}
-            >
-              <Target className="h-3.5 w-3.5" /> Goals
-            </button>
-          </div>
+          <CustomDropdown
+            label="Wallets"
+            icon={<WalletIcon className="h-3.5 w-3.5 text-accent" />}
+            badge={wallets.length}
+            activeDot={effectiveWalletId !== null}
+            items={[
+              {
+                id: "all-wallets",
+                label: "All Wallets",
+                sublabel: formatCurrency(
+                  wallets.reduce((a, w) => a + (balanceByWallet.get(w.id) || 0), 0),
+                  { locale }
+                ),
+                selected: effectiveWalletId === null,
+                onSelect: () => setActiveWalletId(null),
+              },
+              ...wallets.map((w) => ({
+                id: w.id,
+                label: w.name,
+                sublabel: formatCurrency(balanceByWallet.get(w.id) || 0, { locale }),
+                selected: effectiveWalletId === w.id,
+                actionIcon: <Edit3 className="h-3.5 w-3.5" />,
+                actionLabel: `Edit ${w.name}`,
+                onAction: () => openEditWallet(w),
+                onSelect: () => setActiveWalletId(w.id),
+              })),
+              {
+                id: "new-wallet",
+                label: "New Wallet",
+                icon: <Plus className="h-3.5 w-3.5 text-accent" />,
+                dividerBefore: true,
+                onSelect: openCreateWallet,
+              },
+            ]}
+          />
+
+          <CustomDropdown
+            label="Views"
+            icon={<Layers className="h-3.5 w-3.5 text-accent" />}
+            activeDot={view !== "ledger"}
+            items={[
+              {
+                id: "ledger",
+                label: "Ledger",
+                icon: <List className="h-3.5 w-3.5" />,
+                selected: view === "ledger",
+                onSelect: () => setView("ledger"),
+              },
+              {
+                id: "analytics",
+                label: "Analytics",
+                icon: <BarChart3 className="h-3.5 w-3.5" />,
+                selected: view === "analytics",
+                onSelect: () => setView("analytics"),
+              },
+              {
+                id: "goals",
+                label: "Goals & AutoPay",
+                icon: <Target className="h-3.5 w-3.5" />,
+                selected: view === "goals",
+                onSelect: () => setView("goals"),
+              },
+            ]}
+          />
 
           <button
             type="button"
             disabled={wallets.length === 0}
             onClick={() => setImportOpen(true)}
-            className="min-h-[44px] px-3 rounded-xl bg-surface border border-border text-ink text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:border-accent/50"
+            className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-ink text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:border-accent/50"
           >
             <Import className="h-3.5 w-3.5 text-accent" />
             <span className="hidden sm:inline">SMS / CSV</span>
@@ -321,78 +357,15 @@ export function WalletModule() {
           <button
             type="button"
             disabled={wallets.length === 0}
-            onClick={() => setEntryOpen(true)}
-            className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            onClick={() => {
+              setEditingTransaction(null);
+              setEntryOpen(true);
+            }}
+            className="min-h-[42px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Add Entry
           </button>
         </div>
-      </div>
-
-      {/* Wallet Switcher Strip */}
-      <div
-        data-lenis-prevent=""
-        className="flex items-center gap-2 overflow-x-auto pb-1"
-      >
-        <button
-          type="button"
-          onClick={() => setActiveWalletId(null)}
-          className={cn(
-            "shrink-0 min-h-[44px] px-3.5 rounded-2xl border text-left transition-colors cursor-pointer",
-            activeWalletId === null
-              ? "border-accent bg-accent/10 text-ink"
-              : "border-border bg-surface text-ink-muted"
-          )}
-        >
-          <div className="text-[11px] font-semibold">All Wallets</div>
-          <PrivacyAmount
-            paise={wallets.reduce((a, w) => a + (balanceByWallet.get(w.id) || 0), 0)}
-            className="text-xs font-bold text-ink"
-          />
-        </button>
-
-        {wallets.map((w) => {
-          const isSelected = activeWalletId === w.id;
-          return (
-            <div
-              key={w.id}
-              className={cn(
-                "shrink-0 min-h-[44px] pl-3.5 pr-2 py-1.5 rounded-2xl border flex items-center gap-2 transition-colors",
-                isSelected
-                  ? "border-accent bg-accent/10 text-ink"
-                  : "border-border bg-surface text-ink-muted"
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => setActiveWalletId(w.id)}
-                className="text-left cursor-pointer"
-              >
-                <div className="text-[11px] font-semibold text-ink">{w.name}</div>
-                <PrivacyAmount
-                  paise={balanceByWallet.get(w.id) || 0}
-                  className="text-xs font-bold text-accent"
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => openEditWallet(w)}
-                aria-label={`Edit ${w.name}`}
-                className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-canvas flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={openCreateWallet}
-          className="shrink-0 min-h-[44px] px-3.5 rounded-2xl border border-dashed border-accent/60 text-accent text-xs font-semibold flex items-center gap-1.5 hover:bg-accent/5 cursor-pointer"
-        >
-          <Plus className="h-4 w-4" /> New Wallet
-        </button>
       </div>
 
       {/* Empty Onboarding Guard */}
@@ -464,32 +437,34 @@ export function WalletModule() {
                 <h2 className="font-display text-sm font-semibold text-ink">
                   Passbook ({passbookRows.length} entries)
                 </h2>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={exporting || passbookRows.length === 0}
-                    onClick={() => void runExport("pdf")}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-                  >
-                    <FileText className="h-3.5 w-3.5 text-accent" /> PDF
-                  </button>
-                  <button
-                    type="button"
-                    disabled={exporting || passbookRows.length === 0}
-                    onClick={() => void runExport("xlsx")}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5 text-income" /> Excel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={exporting || passbookRows.length === 0}
-                    onClick={() => void runExport("csv")}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-canvas border border-border text-[11px] font-semibold text-ink disabled:opacity-40 cursor-pointer"
-                  >
-                    CSV
-                  </button>
-                </div>
+                <CustomDropdown
+                  label={exporting ? "Exporting..." : "Export"}
+                  icon={<Download className="h-3.5 w-3.5 text-accent" />}
+                  size="sm"
+                  variant="canvas"
+                  align="right"
+                  disabled={exporting || passbookRows.length === 0}
+                  items={[
+                    {
+                      id: "pdf",
+                      label: "PDF Passbook",
+                      icon: <FileText className="h-3.5 w-3.5 text-accent" />,
+                      onSelect: () => void runExport("pdf"),
+                    },
+                    {
+                      id: "xlsx",
+                      label: "Excel (.xlsx)",
+                      icon: <FileSpreadsheet className="h-3.5 w-3.5 text-income" />,
+                      onSelect: () => void runExport("xlsx"),
+                    },
+                    {
+                      id: "csv",
+                      label: "CSV (.csv)",
+                      icon: <Download className="h-3.5 w-3.5 text-ink-muted" />,
+                      onSelect: () => void runExport("csv"),
+                    },
+                  ]}
+                />
               </div>
 
               {passbookRows.length === 0 ? (

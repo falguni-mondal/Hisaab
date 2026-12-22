@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { parseQrFrame, type QrFrame } from "@/lib/qr-delta-engine";
 import { triggerHaptic } from "@/lib/capacitor-bridge";
+import { requestCameraPermission } from "@/lib/hardware-permissions";
 import { cn } from "@/lib/utils";
 
 interface DetectedBarcode {
@@ -142,27 +143,18 @@ export function QrScannerView({ active, onComplete }: QrScannerViewProps) {
     setCameraError(null);
     setCameraStatus("starting");
 
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia
-    ) {
+    const perm = await requestCameraPermission({ keepStream: true });
+    if (!perm.granted || !perm.stream) {
       setCameraStatus("error");
       setCameraError(
-        "Camera access is unavailable in this browser context. Use Scan from Image or Paste Code below."
+        perm.reason ||
+          "Camera permission is required to scan QR codes. Use Scan from Image or Paste Code below."
       );
       return;
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-
+      const stream = perm.stream;
       streamRef.current = stream;
       const video = videoRef.current;
       if (!video) {

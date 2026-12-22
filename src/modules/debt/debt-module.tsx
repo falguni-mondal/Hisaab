@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileSpreadsheet, HandCoins, Plus, Search, UserPlus } from "lucide-react";
+import { FileSpreadsheet, Filter, HandCoins, Plus, Search, UserPlus } from "lucide-react";
 import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/lib/dexie";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
+import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { computeDebtEntry, type AgingBadge } from "@/modules/debt/interest-engine";
@@ -354,21 +355,32 @@ export function DebtModule() {
             className="w-full min-h-[42px] rounded-xl bg-surface border border-border pl-10 pr-3 text-xs text-ink"
           />
         </div>
-        <div className="flex bg-surface border border-border rounded-xl p-1">
-          {(["all", "receive", "pay"] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={cn(
-                "min-h-[34px] px-3 rounded-lg text-xs font-semibold capitalize cursor-pointer",
-                filter === f ? "bg-accent text-accent-fg" : "text-ink-muted"
-              )}
-            >
-              {f === "all" ? "All" : f === "receive" ? "To Receive" : "To Pay"}
-            </button>
-          ))}
-        </div>
+        <CustomDropdown
+          label="Filter"
+          icon={<Filter className="h-3.5 w-3.5 text-accent" />}
+          activeDot={filter !== "all"}
+          align="right"
+          items={[
+            {
+              id: "all",
+              label: "All People",
+              selected: filter === "all",
+              onSelect: () => setFilter("all"),
+            },
+            {
+              id: "receive",
+              label: "To Receive",
+              selected: filter === "receive",
+              onSelect: () => setFilter("receive"),
+            },
+            {
+              id: "pay",
+              label: "To Pay",
+              selected: filter === "pay",
+              onSelect: () => setFilter("pay"),
+            },
+          ]}
+        />
       </div>
 
       {/* Person Passbook Cards */}

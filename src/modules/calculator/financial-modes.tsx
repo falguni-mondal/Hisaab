@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Send } from "lucide-react";
+import { Calculator, Send } from "lucide-react";
+import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
@@ -96,22 +97,21 @@ export function FinancialModes({ onSendAmount }: FinancialModesProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setMode(t.id)}
-            className={cn(
-              "min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer",
-              mode === t.id
-                ? "bg-accent text-accent-fg border-accent"
-                : "bg-surface text-ink-muted border-border hover:text-ink"
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="flex items-center justify-between gap-2">
+        <CustomDropdown
+          label="Tools"
+          icon={<Calculator className="h-3.5 w-3.5 text-accent" />}
+          badge={tabs.length}
+          items={tabs.map((t) => ({
+            id: t.id,
+            label: t.label,
+            selected: mode === t.id,
+            onSelect: () => setMode(t.id),
+          }))}
+        />
+        <span className="text-xs font-semibold text-ink-muted">
+          {tabs.find((t) => t.id === mode)?.label}
+        </span>
       </div>
 
       {/* 1. GST MODE */}

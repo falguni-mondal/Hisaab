@@ -10,6 +10,7 @@ import {
   INCOME_CATEGORIES,
   parseQuickEntry,
 } from "@/modules/wallet/nl-parser";
+import { requestMicrophonePermission } from "@/lib/hardware-permissions";
 import { cn, getLocalIsoDate } from "@/lib/utils";
 import type { Paise, PaymentMode, Wallet, WalletTransaction } from "@/types/hisaab";
 
@@ -121,7 +122,7 @@ export function QuickEntrySheet({
     setNote(parsed.note);
   };
 
-  const toggleVoiceInput = () => {
+  const toggleVoiceInput = async () => {
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
       recognitionRef.current = null;
@@ -131,6 +132,13 @@ export function QuickEntrySheet({
 
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
+
+    setError(null);
+    const perm = await requestMicrophonePermission();
+    if (!perm.granted) {
+      setError(perm.reason || "Microphone permission is required for voice entry.");
+      return;
+    }
 
     const rec = new Ctor();
     rec.lang = "en-IN";
