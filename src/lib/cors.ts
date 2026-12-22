@@ -4,6 +4,7 @@ const ALLOWED_ORIGINS = new Set<string>([
   "https://hisaab.falgunimondal-job-388.workers.dev",
   "capacitor://localhost",
   "https://localhost",
+  "http://localhost",
 ]);
 
 function resolveAllowedOrigin(request: Request): string | null {

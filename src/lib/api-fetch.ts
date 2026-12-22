@@ -10,22 +10,128 @@ export class ApiError extends Error {
   }
 }
 
+export interface CachedAuthUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
 interface NativeTokenBridge {
   getToken: () => Promise<string | null>;
   setToken: (token: string | null) => Promise<void>;
 }
 
-let nativeTokenBridge: NativeTokenBridge | null = null;
+const FALLBACK_TOKEN_KEY = "hisaab_bearer_token_v1";
+const CACHED_USER_KEY = "hisaab_cached_auth_user_v1";
 
-/** Phase 14 (Capacitor 8) registers `@capacitor/preferences` here on native boot. */
+let nativeTokenBridge: NativeTokenBridge | null = null;
+let resolveBridgeReady: (() => void) | null = null;
+const nativeBridgeReadyPromise: Promise<void> = new Promise((resolve) => {
+  resolveBridgeReady = resolve;
+});
+
+/** Phase 14 (Capacitor) registers `@capacitor/preferences` here on native boot. */
 export function registerNativeTokenBridge(bridge: NativeTokenBridge): void {
   nativeTokenBridge = bridge;
+  if (resolveBridgeReady) {
+    resolveBridgeReady();
+    resolveBridgeReady = null;
+  }
+}
+
+async function waitForNativeBridge(timeoutMs = 1500): Promise<void> {
+  if (nativeTokenBridge || !isCapacitorNative()) return;
+  await Promise.race([
+    nativeBridgeReadyPromise,
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+function readFallbackToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(FALLBACK_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeFallbackToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!token) {
+      window.localStorage.removeItem(FALLBACK_TOKEN_KEY);
+    } else {
+      window.localStorage.setItem(FALLBACK_TOKEN_KEY, token);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function readCachedAuthUser(): CachedAuthUser | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedAuthUser>;
+    if (parsed && typeof parsed.id === "string" && typeof parsed.email === "string") {
+      return {
+        id: parsed.id,
+        name: typeof parsed.name === "string" ? parsed.name : parsed.email,
+        email: parsed.email,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function persistCachedAuthUser(user: CachedAuthUser | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!user) {
+      window.localStorage.removeItem(CACHED_USER_KEY);
+    } else {
+      window.localStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function getStoredNativeToken(): Promise<string | null> {
+  await waitForNativeBridge();
+  if (nativeTokenBridge) {
+    try {
+      const prefToken = await nativeTokenBridge.getToken();
+      if (prefToken) {
+        writeFallbackToken(prefToken);
+        return prefToken;
+      }
+    } catch {
+      // Fall through to localStorage backup
+    }
+  }
+  return readFallbackToken();
+}
+
+async function setStoredNativeToken(token: string | null): Promise<void> {
+  writeFallbackToken(token);
+  await waitForNativeBridge();
+  if (nativeTokenBridge) {
+    try {
+      await nativeTokenBridge.setToken(token);
+    } catch {
+      // localStorage backup still holds the token
+    }
+  }
 }
 
 export async function clearNativeToken(): Promise<void> {
-  if (nativeTokenBridge) {
-    await nativeTokenBridge.setToken(null);
-  }
+  persistCachedAuthUser(null);
+  await setStoredNativeToken(null);
 }
 
 export function isCapacitorNative(): boolean {
@@ -43,10 +149,26 @@ function resolveApiUrl(path: string): string {
   return `${base}${normalizedPath}`;
 }
 
+function extractBodyAuthToken(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const rec = payload as Record<string, unknown>;
+  if (typeof rec.token === "string" && rec.token.trim()) {
+    return rec.token.trim();
+  }
+  if (rec.session && typeof rec.session === "object") {
+    const sess = rec.session as Record<string, unknown>;
+    if (typeof sess.token === "string" && sess.token.trim()) {
+      return sess.token.trim();
+    }
+  }
+  return null;
+}
+
 /**
  * Centralized Capacitor-safe REST helper.
  * - Uses same-origin cookies on Web.
- * - Automatically attaches `Authorization: Bearer` and captures `set-auth-token` on Native.
+ * - Awaits `@capacitor/preferences` bridge on Native before attaching `Authorization: Bearer`,
+ *   with a synchronous `localStorage` fallback so APK reopen never races or drops sign-in.
  */
 export async function apiFetch<T = unknown>(
   path: string,
@@ -59,8 +181,9 @@ export async function apiFetch<T = unknown>(
     headers.set("Content-Type", "application/json");
   }
 
-  if (isCapacitorNative() && nativeTokenBridge && !headers.has("Authorization")) {
-    const token = await nativeTokenBridge.getToken();
+  const native = isCapacitorNative();
+  if (native && !headers.has("Authorization")) {
+    const token = await getStoredNativeToken();
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
@@ -69,19 +192,23 @@ export async function apiFetch<T = unknown>(
   const response = await fetch(url, {
     ...init,
     headers,
-    credentials: isCapacitorNative() ? "omit" : "include",
+    credentials: native ? "omit" : "include",
   });
-
-  // Better Auth bearer() plugin returns updated session tokens in `set-auth-token`
-  const refreshedToken = response.headers.get("set-auth-token");
-  if (refreshedToken && isCapacitorNative() && nativeTokenBridge) {
-    await nativeTokenBridge.setToken(refreshedToken);
-  }
 
   const contentType = response.headers.get("content-type") || "";
   const payload = contentType.includes("application/json")
     ? await response.json().catch(() => null)
     : await response.text().catch(() => null);
+
+  // Better Auth bearer() plugin returns session tokens in `set-auth-token` header and/or JSON body
+  if (native) {
+    const headerToken = response.headers.get("set-auth-token");
+    const bodyToken = extractBodyAuthToken(payload);
+    const nextToken = headerToken || bodyToken;
+    if (nextToken) {
+      await setStoredNativeToken(nextToken);
+    }
+  }
 
   if (!response.ok) {
     const message =

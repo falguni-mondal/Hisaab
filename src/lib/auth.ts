@@ -26,6 +26,7 @@ export function getAuth() {
       "https://hisaab.falgunimondal-job-388.workers.dev",
       "capacitor://localhost",
       "https://localhost",
+      "http://localhost",
       baseURL,
     ])
   );

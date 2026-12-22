@@ -16,7 +16,7 @@ import {
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { getLocalDb } from "@/lib/dexie";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import { computeDebtEntry } from "@/modules/debt/interest-engine";
 import type { ModuleId, Paise } from "@/types/hisaab";
 
@@ -64,6 +64,7 @@ export function useNetWorthSummary(): NetWorthSummary {
         wallets,
         transactions,
         invoices,
+        debtContacts,
         debtEntries,
         debtPayments,
         trips,
@@ -72,6 +73,7 @@ export function useNetWorthSummary(): NetWorthSummary {
         db.wallets.filter((w) => !w.deletedAt && !w.archived).toArray(),
         db.walletTransactions.filter((t) => !t.deletedAt).toArray(),
         db.invoices.filter((i) => !i.deletedAt).toArray(),
+        db.debtContacts.filter((c) => !c.deletedAt).toArray(),
         db.debtEntries.filter((e) => !e.deletedAt).toArray(),
         db.debtPayments.filter((p) => !p.deletedAt).toArray(),
         db.trips.filter((t) => !t.deletedAt).toArray(),
@@ -80,16 +82,17 @@ export function useNetWorthSummary(): NetWorthSummary {
 
       // 1. Liquid Cash across active wallets
       const activeWalletIds = new Set(wallets.map((w) => w.id));
+      const activeContactIds = new Set(debtContacts.map((c) => c.id));
       const balanceByWallet = new Map<string, Paise>();
       for (const w of wallets) {
         balanceByWallet.set(w.id, w.openingCapital);
       }
 
       const today = new Date();
-      const todayIso = today.toISOString().slice(0, 10);
+      const todayIso = getLocalIsoDate(today);
       const cutoffDate = new Date(today);
       cutoffDate.setDate(cutoffDate.getDate() - 30);
-      const cutoffIso = cutoffDate.toISOString().slice(0, 10);
+      const cutoffIso = getLocalIsoDate(cutoffDate);
 
       let income30d: Paise = 0;
       let expense30d: Paise = 0;
@@ -154,6 +157,7 @@ export function useNetWorthSummary(): NetWorthSummary {
       let agingDebtCount = 0;
       const nowMs = Date.now();
       for (const entry of debtEntries) {
+        if (!activeContactIds.has(entry.contactId)) continue;
         const comp = computeDebtEntry(entry, debtPayments, nowMs);
         if (entry.direction === "receive") {
           udhaarReceive += comp.remainingPaise;

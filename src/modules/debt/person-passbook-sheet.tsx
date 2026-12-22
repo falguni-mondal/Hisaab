@@ -13,7 +13,7 @@ import {
   type ReminderLanguage,
 } from "@/modules/debt/whatsapp-reminder";
 import { exportContactDebtPdf } from "@/modules/debt/debt-exports";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtContact,
   DebtEntry,
@@ -70,7 +70,7 @@ export function PersonPassbookSheet({
   const handleRecordPayment = async (entry: DebtEntry) => {
     if (payAmount <= 0) return;
     const db = getLocalDb();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     const paymentId = crypto.randomUUID();
     const compBefore = computeDebtEntry(entry, personPayments);
     const willSettle = payAmount >= compBefore.remainingPaise;
@@ -94,6 +94,7 @@ export function PersonPassbookSheet({
         if (willSettle) {
           await db.debtEntries.update(entry.id, {
             settled: true,
+            settledAt: today,
             ...touchSyncMeta(),
           });
         }

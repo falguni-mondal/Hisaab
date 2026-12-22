@@ -116,9 +116,22 @@ export function WalletModule() {
     return map;
   }, [wallets, transactions]);
 
-  const scopedWallets = activeWalletId
-    ? wallets.filter((w) => w.id === activeWalletId)
+  // Guard against stale activeWalletId (e.g., if a wallet was archived/deleted)
+  const effectiveWalletId =
+    activeWalletId && walletMap.has(activeWalletId) ? activeWalletId : null;
+
+  const scopedWallets = effectiveWalletId
+    ? wallets.filter((w) => w.id === effectiveWalletId)
     : wallets;
+
+  const scopedTransactions = useMemo(
+    () =>
+      transactions.filter((tx) => {
+        if (!effectiveWalletId) return true;
+        return tx.walletId === effectiveWalletId || tx.toWalletId === effectiveWalletId;
+      }),
+    [transactions, effectiveWalletId]
+  );
 
   const scopedBalance = scopedWallets.reduce(
     (acc, w) => acc + (balanceByWallet.get(w.id) || 0),
@@ -127,12 +140,9 @@ export function WalletModule() {
 
   // Chronological passbook rows with live running balance
   const { passbookRows, totalIncome, totalExpense } = useMemo(() => {
-    const relevant = transactions
-      .filter((tx) => {
-        if (!activeWalletId) return true;
-        return tx.walletId === activeWalletId || tx.toWalletId === activeWalletId;
-      })
-      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+    const relevant = [...scopedTransactions].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt
+    );
 
     let running = scopedWallets.reduce((acc, w) => acc + w.openingCapital, 0);
     let inc = 0;
@@ -145,9 +155,9 @@ export function WalletModule() {
       } else if (tx.type === "expense") {
         running -= tx.amount;
         exp += tx.amount;
-      } else if (tx.type === "transfer" && activeWalletId) {
-        if (tx.walletId === activeWalletId) running -= tx.amount;
-        if (tx.toWalletId === activeWalletId) running += tx.amount;
+      } else if (tx.type === "transfer" && effectiveWalletId) {
+        if (tx.walletId === effectiveWalletId) running -= tx.amount;
+        if (tx.toWalletId === effectiveWalletId) running += tx.amount;
       }
 
       const wName = walletMap.get(tx.walletId)?.name ?? "Wallet";
@@ -164,7 +174,7 @@ export function WalletModule() {
       totalIncome: inc,
       totalExpense: exp,
     };
-  }, [transactions, activeWalletId, scopedWallets, walletMap]);
+  }, [scopedTransactions, effectiveWalletId, scopedWallets, walletMap]);
 
   const openCreateWallet = () => {
     setEditingWallet(null);
@@ -211,8 +221,8 @@ export function WalletModule() {
     setWalletSheetOpen(false);
   };
 
-  const activeTitle = activeWalletId
-    ? walletMap.get(activeWalletId)?.name ?? "Wallet"
+  const activeTitle = effectiveWalletId
+    ? walletMap.get(effectiveWalletId)?.name ?? "Wallet"
     : "All Wallets";
 
   const runExport = async (kind: "pdf" | "xlsx" | "csv") => {
@@ -418,7 +428,7 @@ export function WalletModule() {
           {view === "analytics" ? (
             <WalletAnalytics
               totalBalance={scopedBalance}
-              transactions={transactions}
+              transactions={scopedTransactions}
               budgets={budgets}
               recurringRules={recurringRules.filter((r) => r.active)}
               wallets={wallets}

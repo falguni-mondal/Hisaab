@@ -15,7 +15,13 @@ import {
   PinLockOverlay,
   usePinLockState,
 } from "@/components/shell/pin-lock-overlay";
-import { apiFetch } from "@/lib/api-fetch";
+import {
+  apiFetch,
+  ApiError,
+  clearNativeToken,
+  persistCachedAuthUser,
+  readCachedAuthUser,
+} from "@/lib/api-fetch";
 import {
   subscribeSyncStatus,
   syncNow,
@@ -78,22 +84,37 @@ export function WorkspaceShell() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [locked]);
 
-  // Check session on app-open & run initial delta sync if authenticated
+  // Hydrate cached user immediately (offline-safe APK reopen) & verify session with server
   useEffect(() => {
     const unsub = subscribeSyncStatus((snap) => setSyncState(snap.state));
     let cancelled = false;
+
+    const cached = readCachedAuthUser();
+    if (cached) {
+      setUser(cached);
+    }
 
     (async () => {
       try {
         const res = await apiFetch<{ user?: AuthUser | null }>(
           "/api/auth/get-session"
         );
-        if (!cancelled && res?.user) {
+        if (cancelled) return;
+        if (res?.user) {
+          persistCachedAuthUser(res.user);
           setUser(res.user);
           void syncNow();
+        } else {
+          await clearNativeToken();
+          setUser(null);
         }
-      } catch {
-        // Offline or unauthenticated — stay cleanly in local-first mode
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          await clearNativeToken();
+          setUser(null);
+        }
+        // Network/offline error: preserve cached signed-in user in local-first mode
       }
     })();
 

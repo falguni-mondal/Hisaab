@@ -6,7 +6,7 @@ import { createSyncMeta, getLocalDb, softDeleteRecord, touchSyncMeta } from "@/l
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { EXPENSE_CATEGORIES } from "@/modules/wallet/nl-parser";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate, getLocalMonthKey } from "@/lib/utils";
 import type {
   Paise,
   RecurringRule,
@@ -43,7 +43,7 @@ export function WalletAnalytics({
   const [recCat, setRecCat] = useState<string>("Subscriptions");
 
   const now = new Date();
-  const currentMonthKey = now.toISOString().slice(0, 7); // YYYY-MM
+  const currentMonthKey = getLocalMonthKey(now); // YYYY-MM (local)
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const dayOfMonth = Math.max(1, now.getDate());
   const daysLeft = Math.max(1, daysInMonth - dayOfMonth + 1);
@@ -145,7 +145,7 @@ export function WalletAnalytics({
         category: rule.category,
         paymentMode: rule.paymentMode,
         note: `${rule.title} (Recurring)`,
-        date: new Date().toISOString().slice(0, 10),
+        date: getLocalIsoDate(),
         sourceRefId: `recurring:${rule.id}:${currentMonthKey}`,
       });
       await db.recurringRules.update(rule.id, {

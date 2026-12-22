@@ -203,6 +203,7 @@ export interface DebtEntry extends SyncableEntity {
   dueDate?: string | null;
   note: string;
   settled: boolean;
+  settledAt?: string | null; // YYYY-MM-DD when settled (freezes interest accrual)
   sourceRefId?: string | null; // e.g. from Trip Unpaid Push
 }
 

@@ -13,7 +13,12 @@ import {
   UserCircle2,
 } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
-import { apiFetch, ApiError, clearNativeToken } from "@/lib/api-fetch";
+import {
+  apiFetch,
+  ApiError,
+  clearNativeToken,
+  persistCachedAuthUser,
+} from "@/lib/api-fetch";
 import {
   countPendingSyncRecords,
   subscribeSyncStatus,
@@ -87,13 +92,14 @@ export function AuthSheet({
           ? { name: name.trim(), email: email.trim(), password }
           : { email: email.trim(), password };
 
-      await apiFetch(endpoint, {
+      const authRes = await apiFetch<SessionResponse>(endpoint, {
         method: "POST",
         body: JSON.stringify(payload),
       });
 
       const session = await apiFetch<SessionResponse>("/api/auth/get-session");
-      const nextUser = session?.user ?? null;
+      const nextUser = session?.user ?? authRes?.user ?? null;
+      persistCachedAuthUser(nextUser);
       onAuthChanged(nextUser);
 
       if (nextUser) {
@@ -116,9 +122,11 @@ export function AuthSheet({
     setSubmitting(true);
     try {
       await apiFetch("/api/auth/sign-out", { method: "POST", body: "{}" });
+    } catch {
+      // Even if offline, still clear local session token and cached user
+    } finally {
       await clearNativeToken();
       onAuthChanged(null);
-    } finally {
       setSubmitting(false);
     }
   };

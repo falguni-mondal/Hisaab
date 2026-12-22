@@ -19,10 +19,12 @@ const MIRROR_TABLES = [
   "walletTransactions",
   "walletBudgets",
   "recurringRules",
+  "savingsGoals",
   "businessProfiles",
   "clients",
   "products",
   "invoices",
+  "invoiceTemplates",
   "debtContacts",
   "debtEntries",
   "debtPayments",
@@ -142,15 +144,8 @@ export async function initCapacitorBridge(): Promise<void> {
   if (initialized || !isCapacitorNative()) return;
   initialized = true;
 
-  const [{ Preferences }, { Filesystem, Directory }, { Share }, { App }] =
-    await Promise.all([
-      import("@capacitor/preferences"),
-      import("@capacitor/filesystem"),
-      import("@capacitor/share"),
-      import("@capacitor/app"),
-    ]);
-
-  // 1. Bearer Token Persistence Bridge for Better Auth
+  // 1. Register Bearer Token Persistence Bridge FIRST so boot get-session never races
+  const { Preferences } = await import("@capacitor/preferences");
   registerNativeTokenBridge({
     getToken: async () => {
       const { value } = await Preferences.get({ key: AUTH_TOKEN_PREF_KEY });
@@ -164,6 +159,12 @@ export async function initCapacitorBridge(): Promise<void> {
       }
     },
   });
+
+  const [{ Filesystem, Directory }, { Share }, { App }] = await Promise.all([
+    import("@capacitor/filesystem"),
+    import("@capacitor/share"),
+    import("@capacitor/app"),
+  ]);
 
   // 2. Native File Share Sheet Exporter (PDF, DOCX, XLSX, Vault JSON)
   registerNativeFileExporter(async (payload: ExportFilePayload) => {
