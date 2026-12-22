@@ -474,42 +474,42 @@ export function TripModule() {
           {/* KPI Summary Strip */}
           <div className="rounded-2xl bg-surface border border-border p-4 shadow-xs space-y-3">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="rounded-xl bg-canvas p-3">
-                <div className="text-[11px] text-ink-muted">Total Spend</div>
+              <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                <div className="text-[11px] text-ink-muted truncate">Total Spend</div>
                 <PrivacyAmount
                   paise={analytics.totalSpend}
                   omitZeroPaise
-                  className="text-base font-bold text-ink mt-0.5"
+                  className="text-sm sm:text-base font-bold text-ink mt-0.5 block truncate"
                 />
               </div>
-              <div className="rounded-xl bg-canvas p-3">
-                <div className="text-[11px] text-ink-muted">Avg / Person</div>
+              <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                <div className="text-[11px] text-ink-muted truncate">Avg / Person</div>
                 <PrivacyAmount
                   paise={analytics.avgPerPerson}
                   omitZeroPaise
-                  className="text-base font-bold text-accent mt-0.5"
+                  className="text-sm sm:text-base font-bold text-accent mt-0.5 block truncate"
                 />
               </div>
-              <div className="rounded-xl bg-canvas p-3">
-                <div className="text-[11px] text-ink-muted">
+              <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                <div className="text-[11px] text-ink-muted truncate">
                   Avg / Day ({analytics.tripDays}d)
                 </div>
                 <PrivacyAmount
                   paise={analytics.avgPerDay}
                   omitZeroPaise
-                  className="text-base font-bold text-ink mt-0.5"
+                  className="text-sm sm:text-base font-bold text-ink mt-0.5 block truncate"
                 />
               </div>
               {activeTrip.kittyEnabled ? (
-                <div className="rounded-xl bg-canvas p-3">
-                  <div className="text-[11px] text-ink-muted">
+                <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                  <div className="text-[11px] text-ink-muted truncate">
                     Kitty Remaining
                   </div>
                   <PrivacyAmount
                     paise={analytics.kittyRemaining}
                     omitZeroPaise
                     className={cn(
-                      "text-base font-bold mt-0.5",
+                      "text-sm sm:text-base font-bold mt-0.5 block truncate",
                       analytics.kittyRemaining < 0
                         ? "text-expense"
                         : "text-income"

@@ -87,37 +87,41 @@ function buildBlobPolygon(
 }
 
 /**
- * Generates 5 GPU-interpolated keyframes expanding from the exact viewport center
- * with gentle liquid lobe morphing and rotation, guaranteed to clear all 4 corners.
+ * Generates 6 GPU-interpolated keyframes expanding from the exact viewport center
+ * with sculptural liquid lobe morphing and gentle rotation, guaranteed to clear all 4 corners.
  */
 function buildCenterBlobKeyframes(vw: number, vh: number): Keyframe[] {
   const cx = vw / 2;
   const cy = vh / 2;
   const cornerDist = Math.hypot(cx, cy);
-  // Deepest concave valley at peak amplitude is (1 - 0.14 - 0.06) = 0.80.
-  // Scaling by 1 / 0.80 * 1.12 guarantees complete coverage of all 4 corners.
-  const maxRadius = (cornerDist / 0.8) * 1.12;
+  // Deepest concave valley at peak amplitude is (1 - 0.18 - 0.08) = 0.74.
+  // Scaling by 1 / 0.74 * 1.12 guarantees complete coverage of all 4 corners.
+  const maxRadius = (cornerDist / 0.74) * 1.12;
 
   return [
     {
       offset: 0,
-      clipPath: buildBlobPolygon(cx, cy, 0.5, 0.0, 0.4, 0.14, 0.06),
+      clipPath: buildBlobPolygon(cx, cy, 0.5, 0.0, 0.4, 0.16, 0.07),
     },
     {
-      offset: 0.28,
-      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.28, 0.45, -0.2, 0.15, 0.06),
+      offset: 0.18,
+      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.16, 0.4, -0.25, 0.18, 0.08),
     },
     {
-      offset: 0.58,
-      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.62, 0.9, -0.75, 0.12, 0.05),
+      offset: 0.42,
+      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.42, 0.9, -0.85, 0.18, 0.08),
     },
     {
-      offset: 0.84,
-      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.88, 1.25, -1.1, 0.07, 0.03),
+      offset: 0.68,
+      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.7, 1.4, -1.45, 0.14, 0.06),
+    },
+    {
+      offset: 0.88,
+      clipPath: buildBlobPolygon(cx, cy, maxRadius * 0.92, 1.8, -1.9, 0.08, 0.03),
     },
     {
       offset: 1,
-      clipPath: buildBlobPolygon(cx, cy, maxRadius * 1.04, 1.5, -1.35, 0.03, 0.01),
+      clipPath: buildBlobPolygon(cx, cy, maxRadius * 1.06, 2.1, -2.2, 0.03, 0.01),
     },
   ];
 }
@@ -183,8 +187,8 @@ export function transitionThemeWithBlob(
       .then(() => {
         if (activeTransition !== transition) return;
         root.animate(keyframes, {
-          duration: 580,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          duration: 980,
+          easing: "cubic-bezier(0.38, 0.04, 0.24, 1)",
           pseudoElement: "::view-transition-new(root)",
           fill: "both",
         });
@@ -227,8 +231,8 @@ export function transitionThemeWithBlob(
   activeFallbackEl = overlay;
 
   const expand = overlay.animate(keyframes, {
-    duration: 420,
-    easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    duration: 720,
+    easing: "cubic-bezier(0.38, 0.04, 0.24, 1)",
     fill: "forwards",
   });
 
@@ -236,7 +240,7 @@ export function transitionThemeWithBlob(
     applyThemeDomSync(nextTheme);
     commitStore(nextTheme);
     const fade = overlay.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 200,
+      duration: 240,
       easing: "ease-out",
       fill: "forwards",
     });

@@ -431,34 +431,34 @@ export function MembershipGrid({
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Compliance Rate</div>
-            <div className="font-mono text-lg font-bold text-accent mt-0.5">
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">Compliance Rate</div>
+            <div className="font-mono text-base sm:text-lg font-bold text-accent mt-0.5 truncate">
               {stats.compliancePct}%
               <span className="text-xs font-normal text-ink-muted ml-1.5">
                 ({stats.paidSlots}/{stats.totalSlots})
               </span>
             </div>
           </div>
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Collected ({year})</div>
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">Collected ({year})</div>
             <PrivacyAmount
               paise={stats.totalCollected}
               omitZeroPaise
-              className="text-base font-bold text-income mt-0.5"
+              className="text-sm sm:text-base font-bold text-income mt-0.5 block truncate"
             />
           </div>
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Pending Dues</div>
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">Pending Dues</div>
             <PrivacyAmount
               paise={stats.totalDue}
               omitZeroPaise
-              className="text-base font-bold text-expense mt-0.5"
+              className="text-sm sm:text-base font-bold text-expense mt-0.5 block truncate"
             />
           </div>
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Active Members</div>
-            <div className="font-mono text-lg font-bold text-ink mt-0.5">
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">Active Members</div>
+            <div className="font-mono text-base sm:text-lg font-bold text-ink mt-0.5 truncate">
               {stats.activeMemberCount}
             </div>
           </div>

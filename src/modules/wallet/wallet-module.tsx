@@ -413,26 +413,26 @@ export function WalletModule() {
         <>
           {/* KPI Summary Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-surface border border-border p-4">
-              <p className="text-xs text-ink-muted">{activeTitle} Balance</p>
+            <div className="rounded-2xl bg-surface border border-border p-4 min-w-0 overflow-hidden">
+              <p className="text-xs text-ink-muted truncate">{activeTitle} Balance</p>
               <PrivacyAmount
                 paise={scopedBalance}
-                className="text-2xl font-bold text-ink mt-1"
+                className="text-2xl font-bold text-ink mt-1 block truncate"
               />
             </div>
-            <div className="rounded-2xl bg-surface border border-border p-4">
-              <p className="text-xs text-ink-muted">Total Income</p>
+            <div className="rounded-2xl bg-surface border border-border p-4 min-w-0 overflow-hidden">
+              <p className="text-xs text-ink-muted truncate">Total Income</p>
               <PrivacyAmount
                 paise={totalIncome}
                 showSign
-                className="text-xl font-bold text-income mt-1"
+                className="text-xl font-bold text-income mt-1 block truncate"
               />
             </div>
-            <div className="rounded-2xl bg-surface border border-border p-4">
-              <p className="text-xs text-ink-muted">Total Expense</p>
+            <div className="rounded-2xl bg-surface border border-border p-4 min-w-0 overflow-hidden">
+              <p className="text-xs text-ink-muted truncate">Total Expense</p>
               <PrivacyAmount
                 paise={-totalExpense}
-                className="text-xl font-bold text-expense mt-1"
+                className="text-xl font-bold text-expense mt-1 block truncate"
               />
             </div>
           </div>

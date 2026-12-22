@@ -391,23 +391,25 @@ export function WalletGoalsAutopay({
 
         {savingsGoals.length > 0 && (
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-canvas border border-border p-2.5">
-              <span className="text-[10px] text-ink-muted block">Saved</span>
+            <div className="rounded-xl bg-canvas border border-border p-2.5 min-w-0 overflow-hidden">
+              <span className="text-[10px] text-ink-muted block truncate">Saved</span>
               <PrivacyAmount
                 paise={totalGoalsSaved}
-                className="text-sm font-bold text-income"
+                omitZeroPaise
+                className="text-xs sm:text-sm font-bold text-income block truncate"
               />
             </div>
-            <div className="rounded-xl bg-canvas border border-border p-2.5">
-              <span className="text-[10px] text-ink-muted block">Targets</span>
+            <div className="rounded-xl bg-canvas border border-border p-2.5 min-w-0 overflow-hidden">
+              <span className="text-[10px] text-ink-muted block truncate">Targets</span>
               <PrivacyAmount
                 paise={totalGoalsTarget}
-                className="text-sm font-bold text-ink"
+                omitZeroPaise
+                className="text-xs sm:text-sm font-bold text-ink block truncate"
               />
             </div>
-            <div className="rounded-xl bg-canvas border border-border p-2.5">
-              <span className="text-[10px] text-ink-muted block">Progress</span>
-              <span className="font-mono text-sm font-bold text-accent">
+            <div className="rounded-xl bg-canvas border border-border p-2.5 min-w-0 overflow-hidden">
+              <span className="text-[10px] text-ink-muted block truncate">Progress</span>
+              <span className="font-mono text-xs sm:text-sm font-bold text-accent block truncate">
                 {overallGoalPct}%
               </span>
             </div>

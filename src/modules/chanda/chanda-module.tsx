@@ -1051,54 +1051,54 @@ export function ChandaModule() {
                 )}
 
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  <div className="rounded-xl bg-canvas p-3">
-                    <div className="text-[11px] text-ink-muted">
+                  <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                    <div className="text-[11px] text-ink-muted truncate">
                       {ui.totalPrefix} {bookMeta.targetLabel}
                     </div>
                     <PrivacyAmount
                       paise={summary.totalTarget}
                       omitZeroPaise
-                      className="text-base font-bold text-ink mt-0.5"
+                      className="text-sm sm:text-base font-bold text-ink mt-0.5 block truncate"
                     />
                   </div>
-                  <div className="rounded-xl bg-canvas p-3">
-                    <div className="text-[11px] text-ink-muted">
+                  <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                    <div className="text-[11px] text-ink-muted truncate">
                       {ui.totalPrefix} {bookMeta.paidLabel}
                     </div>
                     <PrivacyAmount
                       paise={summary.totalCollected}
                       omitZeroPaise
-                      className="text-base font-bold text-income mt-0.5"
+                      className="text-sm sm:text-base font-bold text-income mt-0.5 block truncate"
                     />
                   </div>
-                  <div className="rounded-xl bg-canvas p-3">
-                    <div className="text-[11px] text-ink-muted">
+                  <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                    <div className="text-[11px] text-ink-muted truncate">
                       {ui.totalPrefix} {bookMeta.dueLabel}
                     </div>
                     <PrivacyAmount
                       paise={summary.totalDue}
                       omitZeroPaise
-                      className="text-base font-bold text-expense mt-0.5"
+                      className="text-sm sm:text-base font-bold text-expense mt-0.5 block truncate"
                     />
                   </div>
-                  <div className="rounded-xl bg-canvas p-3">
-                    <div className="text-[11px] text-ink-muted">
+                  <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                    <div className="text-[11px] text-ink-muted truncate">
                       {ui.realizedAvg} ({summary.paidCount} {ui.paidCountSuffix})
                     </div>
                     <PrivacyAmount
                       paise={summary.realizedAverage}
                       omitZeroPaise
-                      className="text-base font-bold text-accent mt-0.5"
+                      className="text-sm sm:text-base font-bold text-accent mt-0.5 block truncate"
                     />
                   </div>
-                  <div className="col-span-2 md:col-span-1 rounded-xl bg-canvas p-3">
-                    <div className="text-[11px] text-ink-muted">
+                  <div className="col-span-2 md:col-span-1 rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+                    <div className="text-[11px] text-ink-muted truncate">
                       {ui.expectedAvg} ({summary.totalEntries} {ui.listedCountSuffix})
                     </div>
                     <PrivacyAmount
                       paise={summary.expectedAverage}
                       omitZeroPaise
-                      className="text-base font-bold text-ink mt-0.5"
+                      className="text-sm sm:text-base font-bold text-ink mt-0.5 block truncate"
                     />
                   </div>
                 </div>

@@ -347,26 +347,29 @@ export function NetWorthPulseSheet({
             )}
           </div>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <div>
-              <span className="text-[11px] text-ink-muted block">Income</span>
+            <div className="min-w-0 overflow-hidden">
+              <span className="text-[11px] text-ink-muted block truncate">Income</span>
               <PrivacyAmount
                 paise={pulse.income30d}
-                className="font-bold text-income"
+                omitZeroPaise
+                className="text-[11px] sm:text-xs font-bold text-income block truncate"
               />
             </div>
-            <div>
-              <span className="text-[11px] text-ink-muted block">Expense</span>
+            <div className="min-w-0 overflow-hidden">
+              <span className="text-[11px] text-ink-muted block truncate">Expense</span>
               <PrivacyAmount
                 paise={pulse.expense30d}
-                className="font-bold text-expense"
+                omitZeroPaise
+                className="text-[11px] sm:text-xs font-bold text-expense block truncate"
               />
             </div>
-            <div>
-              <span className="text-[11px] text-ink-muted block">Net</span>
+            <div className="min-w-0 overflow-hidden">
+              <span className="text-[11px] text-ink-muted block truncate">Net</span>
               <PrivacyAmount
                 paise={pulse.savings30d}
+                omitZeroPaise
                 className={cn(
-                  "font-bold",
+                  "text-[11px] sm:text-xs font-bold block truncate",
                   pulse.savings30d >= 0 ? "text-ink" : "text-expense"
                 )}
               />

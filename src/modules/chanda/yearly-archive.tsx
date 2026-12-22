@@ -185,36 +185,36 @@ function YearAccordionCard({
 
         {/* 4-Card Yearly Rollup */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">
               Chanda ({archive.donorCount} paid)
             </div>
             <PrivacyAmount
               paise={archive.chandaCollected}
               omitZeroPaise
-              className="text-sm font-bold text-ink mt-0.5"
+              className="text-sm font-bold text-ink mt-0.5 block truncate"
             />
           </div>
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">
               Membership ({archive.memberPaidCount} paid)
             </div>
             <PrivacyAmount
               paise={archive.membershipCollected}
               omitZeroPaise
-              className="text-sm font-bold text-ink mt-0.5"
+              className="text-sm font-bold text-ink mt-0.5 block truncate"
             />
           </div>
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Combined Total</div>
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">Combined Total</div>
             <PrivacyAmount
               paise={archive.combinedTotal}
               omitZeroPaise
-              className="text-sm font-bold text-accent mt-0.5"
+              className="text-sm font-bold text-accent mt-0.5 block truncate"
             />
           </div>
-          <div className="rounded-xl bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">
+          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+            <div className="text-[11px] text-ink-muted truncate">
               Net {archive.netSurplus >= 0 ? "Surplus" : "Deficit"}
             </div>
             <PrivacyAmount
@@ -222,7 +222,7 @@ function YearAccordionCard({
               showSign
               omitZeroPaise
               className={cn(
-                "text-sm font-bold mt-0.5",
+                "text-sm font-bold mt-0.5 block truncate",
                 archive.netSurplus >= 0 ? "text-income" : "text-expense"
               )}
             />

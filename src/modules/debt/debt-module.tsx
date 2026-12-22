@@ -357,21 +357,21 @@ export function DebtModule() {
 
       {/* Net Position Header */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-surface border border-border p-4">
-          <p className="text-xs text-ink-muted">To Receive</p>
-          <PrivacyAmount paise={totalReceive} className="text-xl font-bold text-income mt-1" />
+        <div className="rounded-2xl bg-surface border border-border p-4 min-w-0 overflow-hidden">
+          <p className="text-xs text-ink-muted truncate">To Receive</p>
+          <PrivacyAmount paise={totalReceive} className="text-xl font-bold text-income mt-1 block truncate" />
         </div>
-        <div className="rounded-2xl bg-surface border border-border p-4">
-          <p className="text-xs text-ink-muted">To Pay</p>
-          <PrivacyAmount paise={totalPay} className="text-xl font-bold text-expense mt-1" />
+        <div className="rounded-2xl bg-surface border border-border p-4 min-w-0 overflow-hidden">
+          <p className="text-xs text-ink-muted truncate">To Pay</p>
+          <PrivacyAmount paise={totalPay} className="text-xl font-bold text-expense mt-1 block truncate" />
         </div>
-        <div className="rounded-2xl bg-surface border border-border p-4">
-          <p className="text-xs text-ink-muted">Net Position</p>
+        <div className="rounded-2xl bg-surface border border-border p-4 min-w-0 overflow-hidden">
+          <p className="text-xs text-ink-muted truncate">Net Position</p>
           <PrivacyAmount
             paise={totalReceive - totalPay}
             showSign
             className={cn(
-              "text-xl font-bold mt-1",
+              "text-xl font-bold mt-1 block truncate",
               totalReceive - totalPay >= 0 ? "text-income" : "text-expense"
             )}
           />

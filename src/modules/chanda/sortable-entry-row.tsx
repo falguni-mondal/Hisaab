@@ -384,38 +384,38 @@ export function SortableMobileCard({
 
       {/* 3-Column Financial Grid */}
       <div className="grid grid-cols-3 gap-2 rounded-xl bg-canvas p-2.5 text-center">
-        <div>
-          <div className="text-[10px] uppercase tracking-wider text-ink-muted">
+        <div className="min-w-0 overflow-hidden">
+          <div className="text-[10px] uppercase tracking-wider text-ink-muted truncate">
             {bookMeta.targetLabel}
           </div>
           <PrivacyAmount
             paise={entry.payToAmount}
             omitZeroPaise
-            className="text-xs font-semibold text-ink mt-0.5"
+            className="text-xs font-semibold text-ink mt-0.5 block truncate"
           />
         </div>
-        <div>
-          <div className="text-[10px] uppercase tracking-wider text-ink-muted">
+        <div className="min-w-0 overflow-hidden">
+          <div className="text-[10px] uppercase tracking-wider text-ink-muted truncate">
             {bookMeta.paidLabel}
           </div>
           <PrivacyAmount
             paise={entry.paidAmount}
             omitZeroPaise
             className={cn(
-              "text-xs font-semibold mt-0.5",
+              "text-xs font-semibold mt-0.5 block truncate",
               entry.paidAmount > 0 ? "text-income" : "text-ink-muted"
             )}
           />
         </div>
-        <div>
-          <div className="text-[10px] uppercase tracking-wider text-ink-muted">
+        <div className="min-w-0 overflow-hidden">
+          <div className="text-[10px] uppercase tracking-wider text-ink-muted truncate">
             {bookMeta.dueLabel}
           </div>
           <PrivacyAmount
             paise={due}
             omitZeroPaise
             className={cn(
-              "text-xs font-semibold mt-0.5",
+              "text-xs font-semibold mt-0.5 block truncate",
               due > 0 ? "text-expense" : "text-ink-muted"
             )}
           />

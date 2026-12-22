@@ -430,12 +430,12 @@ function MetricTile({
   accent?: boolean;
 }) {
   return (
-    <div className="rounded-xl bg-canvas border border-border p-3">
-      <p className="text-[11px] text-ink-muted">{label}</p>
+    <div className="rounded-xl bg-canvas border border-border p-3 min-w-0 overflow-hidden">
+      <p className="text-[11px] text-ink-muted truncate">{label}</p>
       <PrivacyAmount
         paise={paise}
         className={cn(
-          "text-sm font-bold mt-1",
+          "text-sm font-bold mt-1 block truncate",
           accent ? "text-accent" : "text-ink"
         )}
       />

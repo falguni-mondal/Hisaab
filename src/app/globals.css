@@ -56,6 +56,11 @@ html[data-pin-locked="1"]::after {
   background-color: var(--canvas);
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 .tabular-money {
   font-variant-numeric: tabular-nums;
 }

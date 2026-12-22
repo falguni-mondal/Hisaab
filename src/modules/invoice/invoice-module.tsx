@@ -805,7 +805,7 @@ export function InvoiceModule() {
             Invoice Studio
           </h1>
           <p className="text-xs text-ink-muted">
-            12 Studio Templates · Clients &amp; Catalog · Partial Payments · GSTR-1 Excel
+            16 Studio Templates · Clients &amp; Catalog · Partial Payments · GSTR-1 Excel
           </p>
         </div>
 
@@ -893,7 +893,7 @@ export function InvoiceModule() {
                 Studio-Grade GST &amp; UPI Invoices
               </h2>
               <p className="text-xs text-ink-muted max-w-md mx-auto">
-                Upload your logo, save recurring clients &amp; services, pick from 12 built-in templates, track partial payments, and export PDF, Word (.docx), or GSTR-1 Excel offline.
+                Upload your logo, save recurring clients &amp; services, pick from 16 built-in templates, track partial payments, and export PDF, Word (.docx), or GSTR-1 Excel offline.
               </p>
               <div className="flex justify-center gap-2">
                 <button
@@ -914,28 +914,28 @@ export function InvoiceModule() {
             </div>
           ) : (
             <div className="space-y-3.5">
-              {/* KPI Summary Strip */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl bg-surface border border-border p-3">
-                  <p className="text-[11px] text-ink-muted">Total Billed</p>
+              {/* KPI Summary Strip — responsive 2+1 layout on mobile, 3-col on desktop */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-surface border border-border p-3 min-w-0 overflow-hidden">
+                  <p className="text-[11px] text-ink-muted truncate">Total Billed</p>
                   <PrivacyAmount
                     paise={kpi.totalBilled}
-                    className="text-base sm:text-lg font-bold text-ink mt-0.5 block"
+                    className="text-lg sm:text-lg font-bold text-ink mt-0.5 block truncate"
                   />
                 </div>
-                <div className="rounded-2xl bg-surface border border-border p-3">
-                  <p className="text-[11px] text-ink-muted">Collected</p>
+                <div className="rounded-2xl bg-surface border border-border p-3 min-w-0 overflow-hidden">
+                  <p className="text-[11px] text-ink-muted truncate">Collected</p>
                   <PrivacyAmount
                     paise={kpi.totalCollected}
-                    className="text-base sm:text-lg font-bold text-income mt-0.5 block"
+                    className="text-sm min-[380px]:text-base sm:text-lg font-bold text-income mt-0.5 block truncate"
                   />
                 </div>
-                <div className="rounded-2xl bg-surface border border-border p-3">
-                  <p className="text-[11px] text-ink-muted">Balance Due</p>
+                <div className="rounded-2xl bg-surface border border-border p-3 min-w-0 overflow-hidden">
+                  <p className="text-[11px] text-ink-muted truncate">Balance Due</p>
                   <PrivacyAmount
                     paise={kpi.balanceDue}
                     className={cn(
-                      "text-base sm:text-lg font-bold mt-0.5 block",
+                      "text-sm min-[380px]:text-base sm:text-lg font-bold mt-0.5 block truncate",
                       kpi.balanceDue > 0 ? "text-pending" : "text-ink-muted"
                     )}
                   />
@@ -985,7 +985,7 @@ export function InvoiceModule() {
                 <select
                   value={monthFilter}
                   onChange={(e) => setMonthFilter(e.target.value)}
-                  className="min-h-[38px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
+                  className="flex-1 sm:flex-none min-h-[38px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
                 >
                   <option value="all">All Months</option>
                   {availableMonths.map((ym) => (
@@ -999,10 +999,10 @@ export function InvoiceModule() {
                   type="button"
                   disabled={excelBusy || filteredInvoices.length === 0}
                   onClick={() => void handleExportGstExcel()}
-                  className="min-h-[38px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent/50 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  className="flex-1 sm:flex-none justify-center min-h-[38px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink hover:border-accent/50 flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-income" />
-                  {excelBusy ? "Exporting..." : "GSTR-1 Excel"}
+                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-income" />
+                  <span>{excelBusy ? "Exporting..." : "GSTR-1 Excel"}</span>
                 </button>
               </div>
 
@@ -1068,9 +1068,9 @@ export function InvoiceModule() {
                         key={inv.id}
                         className="rounded-2xl bg-surface border border-border p-4 space-y-3"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono text-xs font-bold text-accent">
                                 {inv.invoiceNumber}
                               </span>
@@ -1088,15 +1088,15 @@ export function InvoiceModule() {
                               >
                                 {inv.status}
                               </span>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-border text-[10px] font-medium text-ink-muted">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-border text-[10px] font-medium text-ink-muted max-w-full truncate">
                                 <span
                                   style={{ backgroundColor: accentHex }}
-                                  className="h-2 w-2 rounded-full"
+                                  className="h-2 w-2 shrink-0 rounded-full"
                                 />
-                                {tplLabel}
+                                <span className="truncate">{tplLabel}</span>
                               </span>
                             </div>
-                            <h3 className="font-display text-sm font-bold text-ink mt-1">
+                            <h3 className="font-display text-sm font-bold text-ink mt-1 truncate">
                               {inv.clientSnapshot.name}
                             </h3>
                             <p className="text-[11px] text-ink-muted">
@@ -1106,13 +1106,13 @@ export function InvoiceModule() {
                             </p>
                           </div>
 
-                          <div className="text-right">
+                          <div className="flex flex-wrap items-baseline sm:flex-col sm:items-end gap-x-2.5 gap-y-0.5 text-left sm:text-right shrink-0">
                             <PrivacyAmount
                               paise={inv.grandTotal}
-                              className="text-lg font-bold text-ink block"
+                              className="text-lg font-bold text-ink"
                             />
                             {paid > 0 && balanceDue > 0 && (
-                              <span className="text-[10px] font-semibold text-warning block">
+                              <span className="text-[10px] font-semibold text-warning">
                                 Paid <PrivacyAmount paise={paid} /> · Due{" "}
                                 <PrivacyAmount paise={balanceDue} />
                               </span>
