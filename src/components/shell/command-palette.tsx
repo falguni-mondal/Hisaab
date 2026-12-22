@@ -26,6 +26,7 @@ import {
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { useNetWorthSummary } from "@/components/shell/net-worth-pulse";
 import { getLocalDb } from "@/lib/dexie";
+import { transitionThemeWithBlob } from "@/lib/theme-transition";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import type { ModuleId, Paise } from "@/types/hisaab";
@@ -213,7 +214,7 @@ export function CommandPalette({
             : Moon,
         onSelect: run(() => {
           const isDark = document.documentElement.classList.contains("dark");
-          setTheme(isDark ? "light" : "dark");
+          transitionThemeWithBlob(isDark ? "light" : "dark", setTheme);
         }),
       },
       {

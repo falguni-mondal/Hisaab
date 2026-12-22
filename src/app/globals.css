@@ -67,3 +67,22 @@ html[data-pin-locked="1"]::after {
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Scoped organic center-blob theme reveal (GPU-composited View Transitions API) */
+html[data-theme-transition="blob"]::view-transition-group(root) {
+  animation-duration: 0s;
+}
+
+html[data-theme-transition="blob"]::view-transition-old(root),
+html[data-theme-transition="blob"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition="blob"]::view-transition-old(root) {
+  z-index: 1;
+}
+
+html[data-theme-transition="blob"]::view-transition-new(root) {
+  z-index: 2;
+}

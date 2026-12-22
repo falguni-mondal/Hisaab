@@ -20,6 +20,7 @@ import {
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import type { AuthUser } from "@/components/shell/auth-sheet";
 import type { SyncState } from "@/lib/sync-engine";
+import { transitionThemeWithBlob } from "@/lib/theme-transition";
 import { useWorkspaceStore, type ThemeMode } from "@/stores/workspace-store";
 import {
   clearLocalPin,
@@ -411,7 +412,7 @@ export function SettingsSheet({
               <button
                 key={mode}
                 type="button"
-                onClick={() => setTheme(mode)}
+                onClick={() => transitionThemeWithBlob(mode, setTheme)}
                 className={cn(
                   "min-h-[44px] rounded-xl border text-xs font-semibold capitalize transition-colors cursor-pointer",
                   theme === mode

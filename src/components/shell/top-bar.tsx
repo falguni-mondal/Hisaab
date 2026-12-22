@@ -18,6 +18,7 @@ import type { AuthUser } from "@/components/shell/auth-sheet";
 import { HisaabLogo } from "@/components/ui/hisaab-logo";
 import type { SyncState } from "@/lib/sync-engine";
 import { triggerHaptic } from "@/lib/capacitor-bridge";
+import { transitionThemeWithBlob } from "@/lib/theme-transition";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -59,7 +60,7 @@ export function TopBar({
   const toggleTheme = () => {
     void triggerHaptic("light");
     const isCurrentlyDark = document.documentElement.classList.contains("dark");
-    setTheme(isCurrentlyDark ? "light" : "dark");
+    transitionThemeWithBlob(isCurrentlyDark ? "light" : "dark", setTheme);
   };
 
   const handleTogglePrivacy = () => {
