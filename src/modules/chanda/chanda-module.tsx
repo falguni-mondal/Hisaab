@@ -23,6 +23,7 @@ import {
   Archive,
   BookOpen,
   Calendar,
+  CheckCheck,
   Download,
   FileDown,
   FileSpreadsheet,
@@ -33,6 +34,7 @@ import {
   History,
   ListOrdered,
   Plus,
+  Receipt,
   Search,
   Import,
   Sparkles,
@@ -44,6 +46,10 @@ import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
+import {
+  SettlePartialSheet,
+  type SettlePartialItem,
+} from "@/components/ui/settle-partial-sheet";
 import {
   createSyncMeta,
   getLocalDb,
@@ -66,6 +72,7 @@ import {
   getLocalizedBookMeta,
   hasSerialGaps,
   resolveBookColumns,
+  resolveBookFeatures,
   type ReceiptLang,
 } from "@/modules/chanda/book-config";
 import {
@@ -80,6 +87,7 @@ import {
 import { RapidCollectSheet } from "@/modules/chanda/rapid-collect-sheet";
 import { AuditLogSheet } from "@/modules/chanda/audit-log-sheet";
 import { MembershipGrid } from "@/modules/chanda/membership-grid";
+import { BookExpensesPanel } from "@/modules/chanda/book-expenses";
 import { BookBulkImportSheet } from "@/modules/chanda/book-bulk-import-sheet";
 import { YearlyArchive } from "@/modules/chanda/yearly-archive";
 import { cn } from "@/lib/utils";
@@ -89,6 +97,7 @@ import type {
   ChandaAuditLog,
   ChandaBook,
   ChandaEntry,
+  ChandaExpense,
   ChandaMember,
   ChandaMembershipPayment,
   Paise,
@@ -182,6 +191,17 @@ export function ChandaModule() {
       .sort((a, b) => b.createdAt - a.createdAt);
   }, [activeBook?.id]);
 
+  const allExpenses = useLiveQuery(async () => {
+    if (!activeBook) return [] as ChandaExpense[];
+    const rows = await getLocalDb()
+      .chandaExpenses.where("bookId")
+      .equals(activeBook.id)
+      .toArray();
+    return rows
+      .filter((ex) => ex.deletedAt === null)
+      .sort((a, b) => a.serialNo - b.serialNo || a.date.localeCompare(b.date));
+  }, [activeBook?.id]);
+
   const expensesByYear = useLiveQuery(async () => {
     if (!activeBook) return {} as Record<number, Paise>;
     const prefix = `chanda_exp:${activeBook.id}:`;
@@ -201,9 +221,9 @@ export function ChandaModule() {
   }, [activeBook?.id]);
 
   // UI State
-  const [subTab, setSubTab] = useState<"entries" | "membership" | "archive">(
-    "entries"
-  );
+  const [subTab, setSubTab] = useState<
+    "entries" | "membership" | "expenses" | "archive"
+  >("entries");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | "paid" | "partial" | "unpaid"
@@ -236,8 +256,9 @@ export function ChandaModule() {
   const [rapidOpen, setRapidOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [settlePartialOpen, setSettlePartialOpen] = useState(false);
 
-  // Book Form State (with logical per-book Auto-Serial & Auto-Date toggles)
+  // Book Form State (with logical per-book Auto-Serial, Auto-Date & feature toggles)
   const [bookTitle, setBookTitle] = useState("");
   const [bookType, setBookType] = useState<BookType>("chanda");
   const [bookYear, setBookYear] = useState(new Date().getFullYear());
@@ -245,8 +266,10 @@ export function ChandaModule() {
   const [bookDefaultFee, setBookDefaultFee] = useState<Paise>(0);
   const [bookShowSerialNo, setBookShowSerialNo] = useState(true);
   const [bookShowDate, setBookShowDate] = useState(true);
+  const [bookEnableMembership, setBookEnableMembership] = useState(true);
+  const [bookEnableExpenses, setBookEnableExpenses] = useState(true);
 
-  // Entry Form State
+  // Entry Form State (adapts dynamically per bookType via bookMeta.fields)
   const [eName, setEName] = useState("");
   const [ePhone, setEPhone] = useState("");
   const [eTarget, setETarget] = useState<Paise>(0);
@@ -258,6 +281,11 @@ export function ChandaModule() {
   const [eMode, setEMode] = useState<PaymentMode>("cash");
   const [eCollector, setECollector] = useState("");
   const [eNote, setENote] = useState("");
+  const [eCategory, setECategory] = useState("");
+  const [eQuantity, setEQuantity] = useState("");
+  const [eUnitPrice, setEUnitPrice] = useState<Paise>(0);
+  const [eVendor, setEVendor] = useState("");
+  const [ePurchased, setEPurchased] = useState(false);
 
   const safeAllEntries = allBookEntries ?? [];
   const safeEntries = useMemo(
@@ -270,14 +298,41 @@ export function ChandaModule() {
     if (activeBook) set.add(activeBook.year);
     for (const e of safeAllEntries) set.add(e.year);
     for (const p of allPayments ?? []) set.add(p.year);
+    for (const ex of allExpenses ?? []) set.add(ex.year);
     return Array.from(set).sort((a, b) => b - a);
-  }, [activeBook, safeAllEntries, allPayments]);
+  }, [activeBook, safeAllEntries, allPayments, allExpenses]);
 
   const summary = useMemo(() => computeBookSummary(safeEntries), [safeEntries]);
   const bookMeta = useMemo(
     () => getLocalizedBookMeta(activeBook?.bookType ?? "chanda", receiptLang),
     [activeBook?.bookType, receiptLang]
   );
+  const bookFeatures = useMemo(
+    () =>
+      activeBook
+        ? resolveBookFeatures(activeBook)
+        : { showMembership: false, showExpenses: false, showRapidCollect: false },
+    [activeBook]
+  );
+  const yearExpenseCount = useMemo(
+    () => (allExpenses ?? []).filter((ex) => ex.year === selectedYear).length,
+    [allExpenses, selectedYear]
+  );
+  const yearCollectedCombined = useMemo(() => {
+    const memberPaid = (allPayments ?? [])
+      .filter((p) => p.year === selectedYear)
+      .reduce((s, p) => s + p.paidAmount, 0);
+    return summary.totalCollected + memberPaid;
+  }, [summary.totalCollected, allPayments, selectedYear]);
+
+  // Reset subTab gracefully when switching to a book that doesn't have that tab
+  useEffect(() => {
+    if (subTab === "membership" && !bookFeatures.showMembership) {
+      setSubTab("entries");
+    } else if (subTab === "expenses" && !bookFeatures.showExpenses) {
+      setSubTab("entries");
+    }
+  }, [subTab, bookFeatures.showMembership, bookFeatures.showExpenses]);
 
   const { showSerialNo, showDate } = useMemo(
     () =>
@@ -392,6 +447,81 @@ export function ChandaModule() {
     },
     [activeBook, collectorName]
   );
+
+  const partialEntries = useMemo(
+    () =>
+      safeEntries.filter(
+        (e) => e.paidAmount > 0 && e.paidAmount < e.payToAmount
+      ),
+    [safeEntries]
+  );
+
+  const partialSettleItems = useMemo<SettlePartialItem[]>(
+    () =>
+      partialEntries.map((e) => ({
+        id: e.id,
+        title: e.name,
+        subtitle:
+          [
+            showSerialNo ? `#${e.serialNo}` : null,
+            e.phone || null,
+            e.note || null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined,
+        originalAmount: e.payToAmount,
+        paidAmount: e.paidAmount,
+        waivedAmount: e.payToAmount - e.paidAmount,
+      })),
+    [partialEntries, showSerialNo]
+  );
+
+  const handleSettlePartialEntries = async (selectedIds: string[]) => {
+    const idSet = new Set(selectedIds);
+    const targets = partialEntries.filter((e) => idSet.has(e.id));
+    if (targets.length === 0) return;
+
+    const snapshots = targets.map((e) => ({
+      id: e.id,
+      prevPayTo: e.payToAmount,
+      paid: e.paidAmount,
+      waived: e.payToAmount - e.paidAmount,
+    }));
+    const totalWaived = snapshots.reduce((s, x) => s + x.waived, 0);
+    const db = getLocalDb();
+
+    await Promise.all(
+      snapshots.map((item) =>
+        db.chandaEntries.update(item.id, {
+          payToAmount: item.paid,
+          ...touchSyncMeta(),
+        })
+      )
+    );
+
+    await logAudit(
+      "edit_entry",
+      `Settled ${snapshots.length} partial ${snapshots.length === 1 ? "entry" : "entries"} as Full Paid (waived ${formatCurrency(totalWaived, { locale })})`
+    );
+
+    showToast({
+      message: `Marked ${snapshots.length} partial ${snapshots.length === 1 ? "person" : "people"} as Full Paid (waived ${formatCurrency(totalWaived, { locale })})`,
+      onUndo: async () => {
+        await Promise.all(
+          snapshots.map((item) =>
+            db.chandaEntries.update(item.id, {
+              payToAmount: item.prevPayTo,
+              ...touchSyncMeta(),
+            })
+          )
+        );
+        await logAudit(
+          "edit_entry",
+          `Undid partial-to-full settlement for ${snapshots.length} ${snapshots.length === 1 ? "entry" : "entries"}`
+        );
+      },
+    });
+  };
 
   const handleToggleBookColumn = async (
     field: "showSerialNo" | "showDate"
@@ -523,11 +653,14 @@ export function ChandaModule() {
     setBookDefaultFee(0);
     setBookShowSerialNo(defaults.defaultShowSerialNo);
     setBookShowDate(defaults.defaultShowDate);
+    setBookEnableMembership(defaults.hasMembershipTab);
+    setBookEnableExpenses(defaults.hasExpensesTab);
     setBookSheetOpen(true);
   };
 
   const openEditBook = (book: ChandaBook) => {
     const cols = resolveBookColumns(book);
+    const feats = resolveBookFeatures(book);
     setEditingBook(book);
     setBookTitle(book.title);
     setBookType(book.bookType);
@@ -536,17 +669,20 @@ export function ChandaModule() {
     setBookDefaultFee(book.defaultFee);
     setBookShowSerialNo(cols.showSerialNo);
     setBookShowDate(cols.showDate);
+    setBookEnableMembership(feats.showMembership);
+    setBookEnableExpenses(feats.showExpenses);
     setBookSheetOpen(true);
   };
 
   const handleSelectBookTypeInForm = (nextType: BookType) => {
     setBookType(nextType);
-    // Apply book-type-aware column defaults automatically when creating a new book
+    const defaults = BOOK_TYPE_CONFIG[nextType];
     if (!editingBook) {
-      const defaults = BOOK_TYPE_CONFIG[nextType];
       setBookShowSerialNo(defaults.defaultShowSerialNo);
       setBookShowDate(defaults.defaultShowDate);
     }
+    setBookEnableMembership(defaults.hasMembershipTab);
+    setBookEnableExpenses(defaults.hasExpensesTab);
   };
 
   const handleSaveBook = async (e: React.FormEvent) => {
@@ -554,6 +690,13 @@ export function ChandaModule() {
     const title = bookTitle.trim();
     if (!title) return;
     const db = getLocalDb();
+    const allowOptionalFlags = bookType === "custom";
+    const resolvedMembership = allowOptionalFlags
+      ? bookEnableMembership
+      : BOOK_TYPE_CONFIG[bookType].hasMembershipTab;
+    const resolvedExpenses = allowOptionalFlags
+      ? bookEnableExpenses
+      : BOOK_TYPE_CONFIG[bookType].hasExpensesTab;
 
     if (editingBook) {
       await db.chandaBooks.update(editingBook.id, {
@@ -564,6 +707,8 @@ export function ChandaModule() {
         defaultFee: bookDefaultFee,
         showSerialNo: bookShowSerialNo,
         showDate: bookShowDate,
+        enableMembership: resolvedMembership,
+        enableExpenses: resolvedExpenses,
         ...touchSyncMeta(),
       });
     } else {
@@ -578,6 +723,8 @@ export function ChandaModule() {
         publicShareId: null,
         showSerialNo: bookShowSerialNo,
         showDate: bookShowDate,
+        enableMembership: resolvedMembership,
+        enableExpenses: resolvedExpenses,
       };
       await db.chandaBooks.add(created);
       await db.chandaAuditLogs.add({
@@ -612,6 +759,7 @@ export function ChandaModule() {
   const openAddEntry = () => {
     if (!activeBook) return;
     const bookForYear = { ...activeBook, year: selectedYear };
+    const defaultCat = BOOK_TYPE_CONFIG[activeBook.bookType].fields.categories[0] ?? "";
     setEditingEntry(null);
     setEName("");
     setEPhone("");
@@ -622,6 +770,11 @@ export function ChandaModule() {
     setEMode("cash");
     setECollector(collectorName);
     setENote("");
+    setECategory(defaultCat);
+    setEQuantity("");
+    setEUnitPrice(0);
+    setEVendor("");
+    setEPurchased(false);
     setEntrySheetOpen(true);
   };
 
@@ -636,6 +789,11 @@ export function ChandaModule() {
     setEMode(entry.paymentMode);
     setECollector(entry.collectorName);
     setENote(entry.note);
+    setECategory(entry.category ?? "");
+    setEQuantity(entry.quantity ?? "");
+    setEUnitPrice(entry.unitPrice ?? 0);
+    setEVendor(entry.vendorName ?? "");
+    setEPurchased(Boolean(entry.purchased));
     setEntrySheetOpen(true);
   };
 
@@ -643,26 +801,42 @@ export function ChandaModule() {
     e.preventDefault();
     if (!activeBook || !eName.trim()) return;
     const db = getLocalDb();
-    const actor = eCollector.trim() || collectorName.trim() || "Committee";
+    const fields = BOOK_TYPE_CONFIG[activeBook.bookType].fields;
+    const actor = fields.showCollector
+      ? eCollector.trim() || collectorName.trim() || "Committee"
+      : "";
     const resolvedDate = eDate || new Date().toISOString().slice(0, 10);
+    const resolvedPaid =
+      fields.showPurchasedToggle && ePurchased && ePaid === 0 && eTarget > 0
+        ? eTarget
+        : ePaid;
+
+    const smartExtras = {
+      category: fields.showCategory && eCategory.trim() ? eCategory.trim() : undefined,
+      quantity: fields.showQuantity && eQuantity.trim() ? eQuantity.trim() : undefined,
+      unitPrice: fields.showUnitPrice && eUnitPrice > 0 ? eUnitPrice : undefined,
+      vendorName: fields.showVendor && eVendor.trim() ? eVendor.trim() : undefined,
+      purchased: fields.showPurchasedToggle ? ePurchased : undefined,
+    };
 
     if (editingEntry) {
       await db.chandaEntries.update(editingEntry.id, {
         name: eName.trim(),
-        phone: ePhone.trim() || undefined,
+        phone: fields.showPhone ? ePhone.trim() || undefined : undefined,
         payToAmount: eTarget,
-        paidAmount: ePaid,
+        paidAmount: resolvedPaid,
         date: resolvedDate,
         receiptNo: eReceipt.trim(),
         paymentMode: eMode,
         collectorName: actor,
         note: eNote.trim(),
+        ...smartExtras,
         ...touchSyncMeta(),
       });
       await logAudit(
         "edit_entry",
-        `Updated "${eName.trim()}" (${bookMeta.targetLabel}: ${formatCurrency(eTarget, { locale })}, ${bookMeta.paidLabel}: ${formatCurrency(ePaid, { locale })})`,
-        actor
+        `Updated "${eName.trim()}" (${bookMeta.targetLabel}: ${formatCurrency(eTarget, { locale })}, ${bookMeta.paidLabel}: ${formatCurrency(resolvedPaid, { locale })})`,
+        actor || collectorName
       );
     } else {
       const maxSerial = safeEntries.reduce(
@@ -675,20 +849,21 @@ export function ChandaModule() {
         year: selectedYear,
         serialNo: maxSerial + 1,
         name: eName.trim(),
-        phone: ePhone.trim() || undefined,
+        phone: fields.showPhone ? ePhone.trim() || undefined : undefined,
         payToAmount: eTarget,
-        paidAmount: ePaid,
+        paidAmount: resolvedPaid,
         date: resolvedDate,
         receiptNo: eReceipt.trim(),
         paymentMode: eMode,
         collectorName: actor,
         note: eNote.trim(),
+        ...smartExtras,
       };
       await db.chandaEntries.add(nextEntry);
       await logAudit(
         "add_entry",
-        `Added "${nextEntry.name}" (${bookMeta.targetLabel}: ${formatCurrency(eTarget, { locale })}, ${bookMeta.paidLabel}: ${formatCurrency(ePaid, { locale })})`,
-        actor
+        `Added "${nextEntry.name}" (${bookMeta.targetLabel}: ${formatCurrency(eTarget, { locale })}, ${bookMeta.paidLabel}: ${formatCurrency(resolvedPaid, { locale })})`,
+        actor || collectorName
       );
     }
     setEntrySheetOpen(false);
@@ -808,14 +983,16 @@ export function ChandaModule() {
         <div className="flex items-center gap-2 flex-wrap">
           {activeBook && (
             <>
-              <button
-                type="button"
-                onClick={() => setRapidOpen(true)}
-                className="min-h-[42px] px-3.5 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs hover:opacity-95 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                {ui.rapidCollect}
-              </button>
+              {bookFeatures.showRapidCollect && (
+                <button
+                  type="button"
+                  onClick={() => setRapidOpen(true)}
+                  className="min-h-[42px] px-3.5 rounded-xl bg-accent text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs hover:opacity-95 cursor-pointer"
+                >
+                  <Zap className="h-4 w-4" />
+                  {ui.rapidCollect}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAuditOpen(true)}
@@ -877,9 +1054,9 @@ export function ChandaModule() {
 
       {activeBook && (
         <>
-          {/* Sub-Navigation: Ledger | Membership Grid | Yearly Archive */}
+          {/* Dynamic Sub-Navigation: only show tabs that logically fit the book type */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="inline-flex rounded-xl bg-surface border border-border p-1">
+            <div className="inline-flex flex-wrap rounded-xl bg-surface border border-border p-1 gap-0.5">
               <button
                 type="button"
                 onClick={() => setSubTab("entries")}
@@ -892,19 +1069,36 @@ export function ChandaModule() {
               >
                 {bookMeta.shortLabel} ({safeEntries.length})
               </button>
-              <button
-                type="button"
-                onClick={() => setSubTab("membership")}
-                className={cn(
-                  "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
-                  subTab === "membership"
-                    ? "bg-accent text-white"
-                    : "text-ink-muted hover:text-ink"
-                )}
-              >
-                <Users className="h-3.5 w-3.5" />
-                {ui.membership} ({members?.length ?? 0})
-              </button>
+              {bookFeatures.showMembership && (
+                <button
+                  type="button"
+                  onClick={() => setSubTab("membership")}
+                  className={cn(
+                    "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
+                    subTab === "membership"
+                      ? "bg-accent text-white"
+                      : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  {ui.membership} ({members?.length ?? 0})
+                </button>
+              )}
+              {bookFeatures.showExpenses && (
+                <button
+                  type="button"
+                  onClick={() => setSubTab("expenses")}
+                  className={cn(
+                    "min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
+                    subTab === "expenses"
+                      ? "bg-accent text-white"
+                      : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  <Receipt className="h-3.5 w-3.5" />
+                  Expenses ({yearExpenseCount})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSubTab("archive")}
@@ -921,6 +1115,17 @@ export function ChandaModule() {
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+              {subTab === "entries" && partialEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSettlePartialOpen(true)}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-income/12 border border-income/30 text-[11px] font-semibold text-income hover:bg-income/20 flex items-center gap-1.5 cursor-pointer transition-colors"
+                  title="Convert selected partial payments to Full Paid by matching pledge to paid amount"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span>Settle Partial ({partialEntries.length})</span>
+                </button>
+              )}
               <CustomDropdown
                 label="Language"
                 icon={<Globe className="h-3.5 w-3.5 text-accent" />}
@@ -992,7 +1197,7 @@ export function ChandaModule() {
             </div>
           </div>
 
-          {subTab === "membership" ? (
+          {subTab === "membership" && bookFeatures.showMembership ? (
             <MembershipGrid
               book={activeBook}
               year={selectedYear}
@@ -1004,12 +1209,22 @@ export function ChandaModule() {
               locale={locale}
               onLogAudit={logAudit}
             />
+          ) : subTab === "expenses" && bookFeatures.showExpenses ? (
+            <BookExpensesPanel
+              book={activeBook}
+              year={selectedYear}
+              expenses={allExpenses ?? []}
+              collectedTotal={yearCollectedCombined}
+              locale={locale}
+              onLogAudit={logAudit}
+            />
           ) : subTab === "archive" ? (
             <YearlyArchive
               book={activeBook}
               allEntries={safeAllEntries}
               members={members ?? []}
               allPayments={allPayments ?? []}
+              allExpenses={allExpenses ?? []}
               expensesByYear={expensesByYear ?? {}}
               onSaveYearExpense={handleSaveYearExpense}
               onYearRolledOver={(newYear) => {
@@ -1483,6 +1698,79 @@ export function ChandaModule() {
             </label>
           </div>
 
+          {/* Billing Cycle (ONLY for books that have Membership enabled) */}
+          {(bookType === "custom"
+            ? bookEnableMembership
+            : BOOK_TYPE_CONFIG[bookType].hasMembershipTab) && (
+            <div className="rounded-2xl border border-border bg-canvas p-3 space-y-2">
+              <span className="text-xs font-semibold text-ink">
+                Default Member Billing Cycle
+              </span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(["monthly", "quarterly", "yearly", "fixed"] as const).map(
+                  (cycle) => (
+                    <button
+                      key={cycle}
+                      type="button"
+                      onClick={() => setBookCycle(cycle)}
+                      className={cn(
+                        "min-h-[38px] rounded-xl text-xs font-semibold capitalize border transition-colors cursor-pointer",
+                        bookCycle === cycle
+                          ? "bg-accent border-accent text-white"
+                          : "bg-surface border-border text-ink-muted hover:text-ink"
+                      )}
+                    >
+                      {cycle}
+                    </button>
+                  )
+                )}
+              </div>
+              <p className="text-[11px] text-ink-muted">
+                Choose <strong>Fixed</strong> if members pay one lump-sum amount instead of monthly/quarterly/yearly installments.
+              </p>
+            </div>
+          )}
+
+          {/* Optional Modules (only exposed for Custom books) */}
+          {bookType === "custom" && (
+            <div className="rounded-2xl border border-border bg-canvas p-3 space-y-2">
+              <span className="text-xs font-semibold text-ink">
+                Optional Sub-Sections
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bookEnableMembership}
+                    onChange={(e) => setBookEnableMembership(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--color-accent)]"
+                  />
+                  <div>
+                    <p className="font-semibold text-ink">Membership Grid</p>
+                    <p className="text-[11px] text-ink-muted">
+                      Track member fees
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bookEnableExpenses}
+                    onChange={(e) => setBookEnableExpenses(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--color-accent)]"
+                  />
+                  <div>
+                    <p className="font-semibold text-ink">Expenses Tab</p>
+                    <p className="text-[11px] text-ink-muted">
+                      Log bills &amp; payouts
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </div>
+          )}
+
           {/* Per-Book Logical Column Toggles */}
           <div className="rounded-2xl border border-border bg-canvas p-3 space-y-2">
             <span className="text-xs font-semibold text-ink">
@@ -1562,119 +1850,249 @@ export function ChandaModule() {
         }
       >
         <form onSubmit={(e) => void handleSaveEntry(e)} className="space-y-3.5">
-          <label className="block space-y-1">
-            <span className="text-xs font-medium text-ink-muted">
-              {bookMeta.entryLabel} *
-            </span>
-            <input
-              type="text"
-              required
-              value={eName}
-              onChange={(e) => setEName(e.target.value)}
-              placeholder={bookMeta.namePlaceholder}
-              className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
-            />
-          </label>
+          {(() => {
+            const fields = bookMeta.fields;
+            const parseQtyMult = (raw: string): number | null => {
+              const m = /^\s*(\d+(?:\.\d+)?)/.exec(raw);
+              if (!m) return null;
+              const n = Number.parseFloat(m[1]);
+              return Number.isFinite(n) && n > 0 ? n : null;
+            };
+            return (
+              <>
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-ink-muted">
+                    {bookMeta.entryLabel} *
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={eName}
+                    onChange={(e) => setEName(e.target.value)}
+                    placeholder={bookMeta.namePlaceholder}
+                    className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">
-                {bookMeta.targetLabel}
-              </span>
-              <MoneyInput valuePaise={eTarget} onChangePaise={setETarget} />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">
-                {bookMeta.paidLabel}
-              </span>
-              <MoneyInput valuePaise={ePaid} onChangePaise={setEPaid} />
-            </label>
-          </div>
+                {fields.showCategory && fields.categories.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-ink-muted">
+                      Category
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {fields.categories.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setECategory(cat)}
+                          className={cn(
+                            "min-h-[30px] px-2.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer",
+                            eCategory === cat
+                              ? "bg-accent border-accent text-white"
+                              : "bg-canvas border-border text-ink-muted hover:text-ink"
+                          )}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">
-                Phone (WhatsApp)
-              </span>
-              <input
-                type="tel"
-                inputMode="tel"
-                value={ePhone}
-                onChange={(e) => setEPhone(e.target.value)}
-                placeholder="10-digit mobile"
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 font-mono text-sm text-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">
-                {bookMeta.refLabel}
-              </span>
-              <input
-                type="text"
-                value={eReceipt}
-                onChange={(e) => setEReceipt(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 font-mono text-sm text-ink"
-              />
-            </label>
-          </div>
+                {(fields.showQuantity || fields.showUnitPrice) && (
+                  <div className="grid grid-cols-2 gap-3">
+                    {fields.showQuantity && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-ink-muted">
+                          Qty / Unit
+                        </span>
+                        <input
+                          type="text"
+                          value={eQuantity}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setEQuantity(next);
+                            const mult = parseQtyMult(next);
+                            if (mult !== null && eUnitPrice > 0) {
+                              setEPaid(Math.round(mult * eUnitPrice));
+                            }
+                          }}
+                          placeholder="e.g. 5 kg, 2 pcs"
+                          className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+                        />
+                      </label>
+                    )}
+                    {fields.showUnitPrice && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-ink-muted">
+                          Unit Price
+                        </span>
+                        <MoneyInput
+                          valuePaise={eUnitPrice}
+                          onChangePaise={(nextPaise) => {
+                            setEUnitPrice(nextPaise);
+                            const mult = parseQtyMult(eQuantity);
+                            if (mult !== null && nextPaise > 0) {
+                              setEPaid(Math.round(mult * nextPaise));
+                            } else if (!eQuantity.trim() && nextPaise > 0) {
+                              setEPaid(nextPaise);
+                            }
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
 
-          <div
-            className={cn(
-              "grid gap-3",
-              showDate ? "grid-cols-2" : "grid-cols-1"
-            )}
-          >
-            {showDate && (
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-ink-muted">Date</span>
-                <input
-                  type="date"
-                  value={eDate}
-                  onChange={(e) => setEDate(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 font-mono text-sm text-ink"
-                />
-              </label>
-            )}
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">Mode</span>
-              <select
-                value={eMode}
-                onChange={(e) => setEMode(e.target.value as PaymentMode)}
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
-              >
-                <option value="cash">Cash</option>
-                <option value="upi">UPI</option>
-                <option value="bank">Bank Transfer</option>
-                <option value="card">Card</option>
-                <option value="other">Other</option>
-              </select>
-            </label>
-          </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-ink-muted">
+                      {bookMeta.targetLabel}
+                    </span>
+                    <MoneyInput valuePaise={eTarget} onChangePaise={setETarget} />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-ink-muted">
+                      {bookMeta.paidLabel}
+                    </span>
+                    <MoneyInput valuePaise={ePaid} onChangePaise={setEPaid} />
+                  </label>
+                </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">
-                Collector Name
-              </span>
-              <input
-                type="text"
-                value={eCollector}
-                onChange={(e) => setECollector(e.target.value)}
-                placeholder="Committee member"
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-ink-muted">Note</span>
-              <input
-                type="text"
-                value={eNote}
-                onChange={(e) => setENote(e.target.value)}
-                placeholder="Optional remark"
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
-              />
-            </label>
-          </div>
+                {fields.showPurchasedToggle && (
+                  <label className="flex items-center gap-2.5 rounded-xl bg-canvas border border-border px-3 py-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ePurchased}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setEPurchased(checked);
+                        if (checked && ePaid === 0 && eTarget > 0) {
+                          setEPaid(eTarget);
+                        }
+                      }}
+                      className="h-4 w-4 accent-[var(--color-accent)]"
+                    />
+                    <span className="text-xs font-semibold text-ink">
+                      Marked as purchased (auto-fills spent if blank)
+                    </span>
+                  </label>
+                )}
+
+                {(fields.showVendor || fields.showPhone || fields.showReceipt) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {fields.showVendor && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-ink-muted">
+                          {fields.vendorLabel}
+                        </span>
+                        <input
+                          type="text"
+                          value={eVendor}
+                          onChange={(e) => setEVendor(e.target.value)}
+                          placeholder="Shop, supplier or payee"
+                          className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+                        />
+                      </label>
+                    )}
+                    {fields.showPhone && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-ink-muted">
+                          {fields.phoneLabel}
+                        </span>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          value={ePhone}
+                          onChange={(e) => setEPhone(e.target.value)}
+                          placeholder="10-digit mobile"
+                          className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 font-mono text-sm text-ink"
+                        />
+                      </label>
+                    )}
+                    {fields.showReceipt && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-ink-muted">
+                          {bookMeta.refLabel}
+                        </span>
+                        <input
+                          type="text"
+                          value={eReceipt}
+                          onChange={(e) => setEReceipt(e.target.value)}
+                          className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 font-mono text-sm text-ink"
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                <div
+                  className={cn(
+                    "grid gap-3",
+                    showDate ? "grid-cols-2" : "grid-cols-1"
+                  )}
+                >
+                  {showDate && (
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-ink-muted">Date</span>
+                      <input
+                        type="date"
+                        value={eDate}
+                        onChange={(e) => setEDate(e.target.value)}
+                        className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 font-mono text-sm text-ink"
+                      />
+                    </label>
+                  )}
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-ink-muted">Mode</span>
+                    <select
+                      value={eMode}
+                      onChange={(e) => setEMode(e.target.value as PaymentMode)}
+                      className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
+                    >
+                      <option value="cash">Cash</option>
+                      <option value="upi">UPI</option>
+                      <option value="bank">Bank Transfer</option>
+                      <option value="card">Card</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div
+                  className={cn(
+                    "grid grid-cols-1 gap-3",
+                    fields.showCollector && "sm:grid-cols-2"
+                  )}
+                >
+                  {fields.showCollector && (
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-ink-muted">
+                        {fields.collectorLabel}
+                      </span>
+                      <input
+                        type="text"
+                        value={eCollector}
+                        onChange={(e) => setECollector(e.target.value)}
+                        placeholder="Committee member"
+                        className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+                      />
+                    </label>
+                  )}
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-ink-muted">Note</span>
+                    <input
+                      type="text"
+                      value={eNote}
+                      onChange={(e) => setENote(e.target.value)}
+                      placeholder={fields.notePlaceholder}
+                      className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
+                    />
+                  </label>
+                </div>
+              </>
+            );
+          })()}
 
           <button
             type="submit"
@@ -1774,6 +2192,19 @@ export function ChandaModule() {
           existingEntries={safeEntries}
           collectorName={collectorName}
           onLogAudit={logAudit}
+        />
+      )}
+
+      {/* Bulk or Selective Settle Partial -> Full Paid */}
+      {activeBook && (
+        <SettlePartialSheet
+          open={settlePartialOpen}
+          onClose={() => setSettlePartialOpen(false)}
+          title="Settle Partial Payments"
+          subtitle="Convert selected partial payers to Full Paid by setting their pledge equal to what they already paid."
+          originalLabel="Pledge"
+          items={partialSettleItems}
+          onConfirm={handleSettlePartialEntries}
         />
       )}
     </section>

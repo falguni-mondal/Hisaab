@@ -20,9 +20,14 @@ import {
   type YearlyArchiveSummary,
 } from "@/modules/chanda/membership-engine";
 import { cn } from "@/lib/utils";
+import {
+  BOOK_TYPE_CONFIG,
+  resolveBookFeatures,
+} from "@/modules/chanda/book-config";
 import type {
   ChandaBook,
   ChandaEntry,
+  ChandaExpense,
   ChandaMember,
   ChandaMembershipPayment,
   Paise,
@@ -33,6 +38,7 @@ interface YearlyArchiveProps {
   allEntries: readonly ChandaEntry[];
   members: readonly ChandaMember[];
   allPayments: readonly ChandaMembershipPayment[];
+  allExpenses: readonly ChandaExpense[];
   expensesByYear: Record<number, Paise>;
   onSaveYearExpense: (year: number, paise: Paise) => Promise<void>;
   onYearRolledOver: (newYear: number) => void;
@@ -44,14 +50,21 @@ type SortKey = "serial" | "name" | "paid" | "due";
 function YearAccordionCard({
   archive,
   isCurrentYear,
+  showMembership,
+  showExpenses,
+  shortLabel,
   onEditExpenses,
 }: {
   archive: YearlyArchiveSummary;
   isCurrentYear: boolean;
+  showMembership: boolean;
+  showExpenses: boolean;
+  shortLabel: string;
   onEditExpenses: (year: number, current: Paise) => void;
 }) {
   const { refreshScrollTrigger } = useSmoothScroll();
   const [expanded, setExpanded] = useState(isCurrentYear);
+  const [viewMode, setViewMode] = useState<"people" | "expenses">("people");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("serial");
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -169,25 +182,43 @@ function YearAccordionCard({
             />
           </button>
 
-          <button
-            type="button"
-            onClick={() => onEditExpenses(archive.year, archive.linkedExpenses)}
-            className="min-h-[36px] px-3 rounded-xl bg-canvas border border-border text-xs font-medium text-ink hover:border-accent cursor-pointer"
-          >
-            Event Expenses:{" "}
-            <PrivacyAmount
-              paise={archive.linkedExpenses}
-              omitZeroPaise
-              className="font-semibold text-expense"
-            />
-          </button>
+          {showExpenses && (
+            <button
+              type="button"
+              onClick={() => {
+                if (archive.expenseCount > 0) {
+                  setExpanded(true);
+                  setViewMode("expenses");
+                } else {
+                  onEditExpenses(archive.year, archive.linkedExpenses);
+                }
+              }}
+              className="min-h-[36px] px-3 rounded-xl bg-canvas border border-border text-xs font-medium text-ink hover:border-accent cursor-pointer"
+            >
+              Expenses{archive.expenseCount > 0 ? ` (${archive.expenseCount})` : ""}:{" "}
+              <PrivacyAmount
+                paise={archive.linkedExpenses}
+                omitZeroPaise
+                className="font-semibold text-expense"
+              />
+            </button>
+          )}
         </div>
 
-        {/* 4-Card Yearly Rollup */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        {/* Dynamic Yearly Rollup */}
+        <div
+          className={cn(
+            "grid gap-2.5",
+            showMembership && showExpenses
+              ? "grid-cols-2 md:grid-cols-4"
+              : showMembership || showExpenses
+                ? "grid-cols-2 md:grid-cols-3"
+                : "grid-cols-2"
+          )}
+        >
           <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
             <div className="text-[11px] text-ink-muted truncate">
-              Chanda ({archive.donorCount} paid)
+              {shortLabel} ({archive.donorCount} paid)
             </div>
             <PrivacyAmount
               paise={archive.chandaCollected}
@@ -195,130 +226,249 @@ function YearAccordionCard({
               className="text-sm font-bold text-ink mt-0.5 block truncate"
             />
           </div>
+          {showMembership && (
+            <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+              <div className="text-[11px] text-ink-muted truncate">
+                Membership ({archive.memberPaidCount} paid)
+              </div>
+              <PrivacyAmount
+                paise={archive.membershipCollected}
+                omitZeroPaise
+                className="text-sm font-bold text-ink mt-0.5 block truncate"
+              />
+            </div>
+          )}
           <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
             <div className="text-[11px] text-ink-muted truncate">
-              Membership ({archive.memberPaidCount} paid)
+              {showMembership ? "Combined Total" : "Total"}
             </div>
-            <PrivacyAmount
-              paise={archive.membershipCollected}
-              omitZeroPaise
-              className="text-sm font-bold text-ink mt-0.5 block truncate"
-            />
-          </div>
-          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
-            <div className="text-[11px] text-ink-muted truncate">Combined Total</div>
             <PrivacyAmount
               paise={archive.combinedTotal}
               omitZeroPaise
               className="text-sm font-bold text-accent mt-0.5 block truncate"
             />
           </div>
-          <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
-            <div className="text-[11px] text-ink-muted truncate">
-              Net {archive.netSurplus >= 0 ? "Surplus" : "Deficit"}
+          {showExpenses && (
+            <div className="rounded-xl bg-canvas p-3 min-w-0 overflow-hidden">
+              <div className="text-[11px] text-ink-muted truncate">
+                Net {archive.netSurplus >= 0 ? "Surplus" : "Deficit"}
+              </div>
+              <PrivacyAmount
+                paise={archive.netSurplus}
+                showSign
+                omitZeroPaise
+                className={cn(
+                  "text-sm font-bold mt-0.5 block truncate",
+                  archive.netSurplus >= 0 ? "text-income" : "text-expense"
+                )}
+              />
             </div>
-            <PrivacyAmount
-              paise={archive.netSurplus}
-              showSign
-              omitZeroPaise
-              className={cn(
-                "text-sm font-bold mt-0.5 block truncate",
-                archive.netSurplus >= 0 ? "text-income" : "text-expense"
-              )}
-            />
-          </div>
+          )}
         </div>
       </div>
 
-      {/* GSAP Expandable Member Breakdown */}
+      {/* GSAP Expandable Breakdown */}
       <div ref={bodyRef} className="border-t border-border/70">
         <div className="p-4 bg-canvas/40 space-y-3">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="h-3.5 w-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${archive.year} donors & members...`}
-                className="w-full min-h-[40px] rounded-xl bg-surface border border-border pl-9 pr-3 text-xs text-ink"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <ArrowUpDown className="h-3.5 w-3.5 text-ink-muted" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortKey)}
-                aria-label="Sort archive rows"
-                className="min-h-[40px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
+          {/* Toggle between People & Itemized Occasion Expenses */}
+          {showExpenses && (
+            <div className="inline-flex rounded-xl bg-surface border border-border p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode("people")}
+                className={cn(
+                  "min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
+                  viewMode === "people"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink"
+                )}
               >
-                <option value="serial">Serial #</option>
-                <option value="paid">Highest Paid</option>
-                <option value="due">Highest Due</option>
-                <option value="name">Name A–Z</option>
-              </select>
+                {showMembership ? "Donors & Members" : shortLabel} ({archive.rows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("expenses")}
+                className={cn(
+                  "min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
+                  viewMode === "expenses"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink"
+                )}
+              >
+                Expenses ({archive.expenseCount})
+              </button>
             </div>
-          </div>
+          )}
 
-          {filteredRows.length === 0 ? (
-            <p className="text-xs text-ink-muted text-center py-4">
-              No records for {archive.year}.
-            </p>
-          ) : (
-            <div
-              data-lenis-prevent=""
-              className="overflow-x-auto rounded-xl border border-border bg-surface"
-            >
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-canvas/70 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                    <th className="py-2.5 pl-3 pr-2">#</th>
-                    <th className="py-2.5 px-2">Person</th>
-                    <th className="py-2.5 px-2 text-right">Chanda</th>
-                    <th className="py-2.5 px-2 text-right">Membership</th>
-                    <th className="py-2.5 px-2 text-right">Total Paid</th>
-                    <th className="py-2.5 pl-2 pr-3 text-right">Due</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRows.map((row) => (
-                    <tr
-                      key={row.key}
-                      className="border-b border-border/60 last:border-0"
-                    >
-                      <td className="py-2 pl-3 pr-2 font-mono text-ink-muted">
-                        {row.serialNo}
+          {viewMode === "expenses" && showExpenses ? (
+            archive.expenses.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-surface p-5 text-center space-y-1">
+                <p className="text-xs font-semibold text-ink">
+                  No itemized expenses recorded for {archive.year}
+                </p>
+                <p className="text-[11px] text-ink-muted">
+                  Add bills inside the Expenses tab to see every occasion expense here.
+                </p>
+              </div>
+            ) : (
+              <div
+                data-lenis-prevent=""
+                className="overflow-x-auto rounded-xl border border-border bg-surface"
+              >
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-border bg-canvas/70 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <th className="py-2.5 pl-3 pr-2">#</th>
+                      <th className="py-2.5 px-2">Date</th>
+                      <th className="py-2.5 px-2">Expense</th>
+                      <th className="py-2.5 px-2">Category</th>
+                      <th className="py-2.5 px-2">Qty</th>
+                      <th className="py-2.5 px-2">Vendor / Bill</th>
+                      <th className="py-2.5 pl-2 pr-3 text-right">Price</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {archive.expenses.map((ex) => (
+                      <tr
+                        key={ex.id}
+                        className="border-b border-border/60 last:border-0"
+                      >
+                        <td className="py-2 pl-3 pr-2 font-mono text-ink-muted">
+                          {ex.serialNo}
+                        </td>
+                        <td className="py-2 px-2 font-mono text-ink-muted whitespace-nowrap">
+                          {ex.date}
+                        </td>
+                        <td className="py-2 px-2 font-medium text-ink">
+                          {ex.name}
+                        </td>
+                        <td className="py-2 px-2 text-ink-muted whitespace-nowrap">
+                          {ex.category}
+                        </td>
+                        <td className="py-2 px-2 text-ink-muted whitespace-nowrap">
+                          {ex.quantity || "—"}
+                        </td>
+                        <td className="py-2 px-2 text-ink-muted">
+                          {[ex.vendorName, ex.billNo ? `Bill ${ex.billNo}` : null]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </td>
+                        <td className="py-2 pl-2 pr-3 text-right font-semibold text-expense">
+                          <PrivacyAmount paise={ex.amount} omitZeroPaise />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-canvas/80 border-t border-border">
+                      <td
+                        colSpan={6}
+                        className="py-2.5 pl-3 pr-2 text-xs font-semibold text-ink"
+                      >
+                        Total {archive.year} Expenses ({archive.expenseCount} items)
                       </td>
-                      <td className="py-2 px-2 font-medium text-ink">
-                        {row.name}
-                      </td>
-                      <td className="py-2 px-2 text-right">
-                        <PrivacyAmount paise={row.chandaPaid} omitZeroPaise />
-                      </td>
-                      <td className="py-2 px-2 text-right">
-                        <PrivacyAmount
-                          paise={row.membershipPaid}
-                          omitZeroPaise
-                        />
-                      </td>
-                      <td className="py-2 px-2 text-right font-semibold text-income">
-                        <PrivacyAmount paise={row.totalPaid} omitZeroPaise />
-                      </td>
-                      <td className="py-2 pl-2 pr-3 text-right font-semibold">
-                        <PrivacyAmount
-                          paise={row.totalDue}
-                          omitZeroPaise
-                          className={
-                            row.totalDue > 0 ? "text-expense" : "text-ink-muted"
-                          }
-                        />
+                      <td className="py-2.5 pl-2 pr-3 text-right font-bold text-expense">
+                        <PrivacyAmount paise={archive.linkedExpenses} omitZeroPaise />
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </tfoot>
+                </table>
+              </div>
+            )
+          ) : (
+            <>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="h-3.5 w-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={`Search ${archive.year} records...`}
+                    className="w-full min-h-[40px] rounded-xl bg-surface border border-border pl-9 pr-3 text-xs text-ink"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <ArrowUpDown className="h-3.5 w-3.5 text-ink-muted" />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortKey)}
+                    aria-label="Sort archive rows"
+                    className="min-h-[40px] rounded-xl bg-surface border border-border px-2.5 text-xs text-ink"
+                  >
+                    <option value="serial">Serial #</option>
+                    <option value="paid">Highest Paid</option>
+                    <option value="due">Highest Due</option>
+                    <option value="name">Name A–Z</option>
+                  </select>
+                </div>
+              </div>
+
+              {filteredRows.length === 0 ? (
+                <p className="text-xs text-ink-muted text-center py-4">
+                  No records for {archive.year}.
+                </p>
+              ) : (
+                <div
+                  data-lenis-prevent=""
+                  className="overflow-x-auto rounded-xl border border-border bg-surface"
+                >
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-border bg-canvas/70 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                        <th className="py-2.5 pl-3 pr-2">#</th>
+                        <th className="py-2.5 px-2">Person / Item</th>
+                        <th className="py-2.5 px-2 text-right">{shortLabel}</th>
+                        {showMembership && (
+                          <th className="py-2.5 px-2 text-right">Membership</th>
+                        )}
+                        <th className="py-2.5 px-2 text-right">Total Paid</th>
+                        <th className="py-2.5 pl-2 pr-3 text-right">Due</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRows.map((row) => (
+                        <tr
+                          key={row.key}
+                          className="border-b border-border/60 last:border-0"
+                        >
+                          <td className="py-2 pl-3 pr-2 font-mono text-ink-muted">
+                            {row.serialNo}
+                          </td>
+                          <td className="py-2 px-2 font-medium text-ink">
+                            {row.name}
+                          </td>
+                          <td className="py-2 px-2 text-right">
+                            <PrivacyAmount paise={row.chandaPaid} omitZeroPaise />
+                          </td>
+                          {showMembership && (
+                            <td className="py-2 px-2 text-right">
+                              <PrivacyAmount
+                                paise={row.membershipPaid}
+                                omitZeroPaise
+                              />
+                            </td>
+                          )}
+                          <td className="py-2 px-2 text-right font-semibold text-income">
+                            <PrivacyAmount paise={row.totalPaid} omitZeroPaise />
+                          </td>
+                          <td className="py-2 pl-2 pr-3 text-right font-semibold">
+                            <PrivacyAmount
+                              paise={row.totalDue}
+                              omitZeroPaise
+                              className={
+                                row.totalDue > 0 ? "text-expense" : "text-ink-muted"
+                              }
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -331,11 +481,15 @@ export function YearlyArchive({
   allEntries,
   members,
   allPayments,
+  allExpenses,
   expensesByYear,
   onSaveYearExpense,
   onYearRolledOver,
   onLogAudit,
 }: YearlyArchiveProps) {
+  const { showMembership, showExpenses } = resolveBookFeatures(book);
+  const shortLabel = BOOK_TYPE_CONFIG[book.bookType].shortLabel;
+
   const archives = useMemo(
     () =>
       computeYearlyArchives({
@@ -343,9 +497,10 @@ export function YearlyArchive({
         allEntries,
         members,
         allPayments,
+        allExpenses,
         expensesByYear,
       }),
-    [book, allEntries, members, allPayments, expensesByYear]
+    [book, allEntries, members, allPayments, allExpenses, expensesByYear]
   );
 
   const [expenseModal, setExpenseModal] = useState<{
@@ -420,11 +575,13 @@ export function YearlyArchive({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface border border-border p-4 shadow-xs">
         <div>
           <h2 className="font-display text-base font-bold text-ink">
-            Yearly Chanda &amp; Membership Archive
+            Yearly {shortLabel}
+            {showMembership ? " & Membership" : ""} Archive
           </h2>
           <p className="text-xs text-ink-muted">
-            Compare YoY growth, track event expenses against combined totals, and
-            roll over donors cleanly each year.
+            {showExpenses
+              ? "View yearly collections, itemized occasion expenses, net surplus, and YoY growth at a glance."
+              : "Compare year-over-year totals and roll over records cleanly each year."}
           </p>
         </div>
 
@@ -445,6 +602,9 @@ export function YearlyArchive({
             key={archive.year}
             archive={archive}
             isCurrentYear={archive.year === book.year}
+            showMembership={showMembership}
+            showExpenses={showExpenses}
+            shortLabel={shortLabel}
             onEditExpenses={(yr, current) =>
               setExpenseModal({ year: yr, amount: current })
             }

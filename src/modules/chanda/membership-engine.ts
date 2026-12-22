@@ -4,6 +4,7 @@ import type {
   BillingCycle,
   ChandaBook,
   ChandaEntry,
+  ChandaExpense,
   ChandaMember,
   ChandaMembershipPayment,
   NumberingLocale,
@@ -35,6 +36,9 @@ export function getPeriodsForYear(
   year: number,
   cycle: BillingCycle
 ): BillingPeriod[] {
+  if (cycle === "fixed") {
+    return [{ key: `${year}-FIXED`, shortLabel: "Fixed", fullLabel: `Fixed ${year}` }];
+  }
   if (cycle === "yearly") {
     return [{ key: String(year), shortLabel: String(year), fullLabel: `Year ${year}` }];
   }
@@ -52,12 +56,13 @@ export function getPeriodsForYear(
   }));
 }
 
-/** Converts a member's base monthly fee into the expected amount for one billing slot. */
+/** Converts a member's base fee into the expected amount for one billing slot. */
 export function getExpectedPeriodFee(
-  monthlyFee: Paise,
+  baseFee: Paise,
   cycle: BillingCycle
 ): Paise {
-  const safe = Math.max(0, Math.trunc(monthlyFee));
+  const safe = Math.max(0, Math.trunc(baseFee));
+  if (cycle === "fixed") return safe;
   if (cycle === "quarterly") return safe * 3;
   if (cycle === "yearly") return safe * 12;
   return safe;
@@ -168,6 +173,8 @@ export interface YearlyArchiveSummary {
   combinedTotal: Paise;
   yoyGrowthPct: number | null;
   linkedExpenses: Paise;
+  expenses: ChandaExpense[];
+  expenseCount: number;
   netSurplus: Paise;
   donorCount: number;
   memberPaidCount: number;
@@ -179,13 +186,22 @@ export function computeYearlyArchives(params: {
   allEntries: readonly ChandaEntry[];
   members: readonly ChandaMember[];
   allPayments: readonly ChandaMembershipPayment[];
+  allExpenses?: readonly ChandaExpense[];
   expensesByYear: Record<number, Paise>;
 }): YearlyArchiveSummary[] {
-  const { book, allEntries, members, allPayments, expensesByYear } = params;
+  const {
+    book,
+    allEntries,
+    members,
+    allPayments,
+    allExpenses = [],
+    expensesByYear,
+  } = params;
 
   const yearSet = new Set<number>([book.year]);
   for (const e of allEntries) yearSet.add(e.year);
   for (const p of allPayments) yearSet.add(p.year);
+  for (const ex of allExpenses) yearSet.add(ex.year);
 
   const memberById = new Map(members.map((m) => [m.id, m]));
   const ascYears = Array.from(yearSet).sort((a, b) => a - b);
@@ -196,6 +212,9 @@ export function computeYearlyArchives(params: {
     const year = ascYears[i];
     const yearEntries = allEntries.filter((e) => e.year === year);
     const yearPayments = allPayments.filter((p) => p.year === year);
+    const yearExpenses = allExpenses
+      .filter((ex) => ex.year === year)
+      .sort((a, b) => a.serialNo - b.serialNo || a.date.localeCompare(b.date));
 
     const chandaTarget = sumPaise(yearEntries.map((e) => e.payToAmount));
     const chandaCollected = sumPaise(yearEntries.map((e) => e.paidAmount));
@@ -208,8 +227,11 @@ export function computeYearlyArchives(params: {
         ? Math.round(((combinedTotal - prev.combinedTotal) / prev.combinedTotal) * 1000) / 10
         : null;
 
+    const itemizedExpenseTotal = sumPaise(yearExpenses.map((ex) => ex.amount));
     const linkedExpenses =
-      expensesByYear[year] ?? (year === book.year ? book.linkedEventExpenses : 0);
+      yearExpenses.length > 0
+        ? itemizedExpenseTotal
+        : (expensesByYear[year] ?? (year === book.year ? book.linkedEventExpenses : 0));
     const netSurplus = combinedTotal - linkedExpenses;
 
     // Combine Chanda entries + Membership payments per person (normalized name key)
@@ -274,6 +296,8 @@ export function computeYearlyArchives(params: {
       combinedTotal,
       yoyGrowthPct,
       linkedExpenses,
+      expenses: yearExpenses,
+      expenseCount: yearExpenses.length,
       netSurplus,
       donorCount: yearEntries.filter((e) => e.paidAmount > 0).length,
       memberPaidCount: paidMemberIds.size,

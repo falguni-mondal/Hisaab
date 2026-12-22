@@ -257,7 +257,7 @@ export type BookType =
   | "society_maintenance"
   | "custom";
 
-export type BillingCycle = "monthly" | "quarterly" | "yearly";
+export type BillingCycle = "monthly" | "quarterly" | "yearly" | "fixed";
 
 export interface ChandaBook extends SyncableEntity {
   title: string;
@@ -270,6 +270,9 @@ export interface ChandaBook extends SyncableEntity {
   /** Logical per-book column visibility (defaults by bookType when undefined). */
   showSerialNo?: boolean;
   showDate?: boolean;
+  /** Optional feature toggles (mainly for custom books; defaults come from bookType). */
+  enableMembership?: boolean;
+  enableExpenses?: boolean;
 }
 
 export interface ChandaEntry extends SyncableEntity {
@@ -284,6 +287,28 @@ export interface ChandaEntry extends SyncableEntity {
   receiptNo: string;
   paymentMode: PaymentMode;
   collectorName: string;
+  note: string;
+  /** Type-specific optional fields (Shopping, Event Budget, Society, Custom) */
+  category?: string;
+  quantity?: string;
+  unitPrice?: Paise;
+  vendorName?: string;
+  purchased?: boolean;
+}
+
+export interface ChandaExpense extends SyncableEntity {
+  bookId: string;
+  year: number;
+  serialNo: number;
+  name: string;
+  category: string;
+  quantity?: string;
+  unitPrice?: Paise;
+  amount: Paise;
+  date: string; // YYYY-MM-DD
+  vendorName: string;
+  billNo: string;
+  paymentMode: PaymentMode;
   note: string;
 }
 

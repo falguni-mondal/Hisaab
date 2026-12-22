@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   BookmarkPlus,
   Building2,
+  CheckCheck,
   CheckCircle2,
   Copy,
   Download,
@@ -32,6 +33,10 @@ import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import {
+  SettlePartialSheet,
+  type SettlePartialItem,
+} from "@/components/ui/settle-partial-sheet";
+import {
   createSyncMeta,
   getLocalDb,
   restoreSoftDeletedRecord,
@@ -39,7 +44,7 @@ import {
   touchSyncMeta,
 } from "@/lib/dexie";
 import { showToast } from "@/lib/ui-feedback";
-import { amountToIndianWords } from "@/lib/money";
+import { amountToIndianWords, formatCurrency } from "@/lib/money";
 import {
   ClientsDirectory,
   ProductsCatalog,
@@ -170,6 +175,7 @@ export function InvoiceModule() {
   const [paymentMode, setPaymentMode] = useState<"full" | "partial">("full");
   const [partialAmount, setPartialAmount] = useState<Paise>(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [settlePartialOpen, setSettlePartialOpen] = useState(false);
 
   // Business Profile form state
   const [bizName, setBizName] = useState("");
@@ -260,6 +266,104 @@ export function InvoiceModule() {
     }
     return { totalBilled, totalCollected, balanceDue };
   }, [filteredInvoices]);
+
+  const partialInvoices = useMemo(
+    () =>
+      invoices.filter(
+        (inv) =>
+          inv.status !== "paid" &&
+          (inv.paidAmount ?? 0) > 0 &&
+          (inv.paidAmount ?? 0) < inv.grandTotal
+      ),
+    [invoices]
+  );
+
+  const partialSettleItems = useMemo<SettlePartialItem[]>(
+    () =>
+      partialInvoices.map((inv) => {
+        const paid = inv.paidAmount ?? 0;
+        return {
+          id: inv.id,
+          title: inv.clientSnapshot.name || inv.invoiceNumber,
+          subtitle: `${inv.invoiceNumber} · ${inv.issueDate}${inv.gstEnabled ? " · GST" : ""}`,
+          originalAmount: inv.grandTotal,
+          paidAmount: paid,
+          waivedAmount: inv.grandTotal - paid,
+        };
+      }),
+    [partialInvoices]
+  );
+
+  const handleSettlePartialInvoices = async (selectedIds: string[]) => {
+    const idSet = new Set(selectedIds);
+    const targets = partialInvoices.filter((inv) => idSet.has(inv.id));
+    if (targets.length === 0) return;
+
+    const snapshots = targets.map((inv) => ({
+      id: inv.id,
+      prevSubtotal: inv.subtotal,
+      prevCgst: inv.cgstTotal,
+      prevSgst: inv.sgstTotal,
+      prevIgst: inv.igstTotal,
+      prevGrandTotal: inv.grandTotal,
+      prevStatus: inv.status,
+      paid: inv.paidAmount ?? 0,
+      waived: inv.grandTotal - (inv.paidAmount ?? 0),
+      gstEnabled: inv.gstEnabled,
+    }));
+    const totalWaived = snapshots.reduce((s, x) => s + x.waived, 0);
+    const db = getLocalDb();
+
+    // Keep GST breakdown mathematically exact to the paise (subtotal + CGST + SGST + IGST === paid)
+    await Promise.all(
+      snapshots.map((item) => {
+        if (!item.gstEnabled) {
+          return db.invoices.update(item.id, {
+            subtotal: item.paid,
+            cgstTotal: 0,
+            sgstTotal: 0,
+            igstTotal: 0,
+            grandTotal: item.paid,
+            status: "paid",
+            ...touchSyncMeta(),
+          });
+        }
+        const ratio = item.prevGrandTotal > 0 ? item.paid / item.prevGrandTotal : 0;
+        const newCgst = Math.round(item.prevCgst * ratio);
+        const newSgst = Math.round(item.prevSgst * ratio);
+        const newIgst = Math.round(item.prevIgst * ratio);
+        const newSubtotal = Math.max(0, item.paid - newCgst - newSgst - newIgst);
+        return db.invoices.update(item.id, {
+          subtotal: newSubtotal,
+          cgstTotal: newCgst,
+          sgstTotal: newSgst,
+          igstTotal: newIgst,
+          grandTotal: item.paid,
+          status: "paid",
+          ...touchSyncMeta(),
+        });
+      })
+    );
+
+    showToast({
+      message: `Marked ${snapshots.length} partial ${snapshots.length === 1 ? "invoice" : "invoices"} as Full Paid (waived ${formatCurrency(totalWaived)})`,
+      onUndo: async () => {
+        await Promise.all(
+          snapshots.map((item) =>
+            db.invoices.update(item.id, {
+              subtotal: item.prevSubtotal,
+              cgstTotal: item.prevCgst,
+              sgstTotal: item.prevSgst,
+              igstTotal: item.prevIgst,
+              grandTotal: item.prevGrandTotal,
+              status: item.prevStatus,
+              ...touchSyncMeta(),
+            })
+          )
+        );
+      },
+    });
+  };
 
   const openProfileSheet = () => {
     setBizName(profile?.businessName ?? "");
@@ -809,7 +913,18 @@ export function InvoiceModule() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeSection === "invoices" && partialInvoices.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSettlePartialOpen(true)}
+              className="min-h-[42px] px-3 rounded-xl bg-income/12 border border-income/30 text-xs font-semibold text-income hover:bg-income/20 flex items-center gap-1.5 cursor-pointer transition-colors"
+              title="Adjust invoice totals to match received partial payments and mark as Full Paid"
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>Settle Partial ({partialInvoices.length})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={openProfileSheet}
@@ -2689,6 +2804,16 @@ export function InvoiceModule() {
           );
         })()}
       </BottomSheet>
+
+      <SettlePartialSheet
+        open={settlePartialOpen}
+        onClose={() => setSettlePartialOpen(false)}
+        title="Settle Partial Invoices"
+        subtitle="Adjust selected invoices' grand total (and proportional GST) to match the amount already received, marking them Full Paid."
+        originalLabel="Billed"
+        items={partialSettleItems}
+        onConfirm={handleSettlePartialInvoices}
+      />
     </section>
   );
 }

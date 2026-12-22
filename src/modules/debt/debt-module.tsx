@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileSpreadsheet, Filter, HandCoins, Plus, Search, UserPlus, X } from "lucide-react";
+import { CheckCheck, FileSpreadsheet, Filter, HandCoins, Plus, Search, UserPlus, X } from "lucide-react";
 import {
   createSyncMeta,
   getLocalDb,
@@ -15,9 +15,14 @@ import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
+import {
+  SettlePartialSheet,
+  type SettlePartialItem,
+} from "@/components/ui/settle-partial-sheet";
 import { computeDebtEntry, type AgingBadge } from "@/modules/debt/interest-engine";
 import { PersonPassbookSheet } from "@/modules/debt/person-passbook-sheet";
 import { exportDebtExcel } from "@/modules/debt/debt-exports";
+import { formatCurrency } from "@/lib/money";
 import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtContact,
@@ -32,6 +37,7 @@ export function DebtModule() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "receive" | "pay">("all");
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
+  const [settlePartialOpen, setSettlePartialOpen] = useState(false);
 
   // Add / Edit Contact Sheet
   const [contactOpen, setContactOpen] = useState(false);
@@ -117,6 +123,89 @@ export function DebtModule() {
       personSummaries: summaries.sort((a, b) => Math.abs(b.netPaise) - Math.abs(a.netPaise)),
     };
   }, [contacts, entries, payments]);
+
+  const partialDebts = useMemo(() => {
+    const contactMap = new Map(contacts.map((c) => [c.id, c.name]));
+    const list: Array<{
+      entry: DebtEntry;
+      contactName: string;
+      totalDuePaise: Paise;
+      paidPaise: Paise;
+      waivedPaise: Paise;
+    }> = [];
+    for (const entry of entries) {
+      if (entry.settled) continue;
+      const comp = computeDebtEntry(entry, payments);
+      if (comp.paidPaise > 0 && comp.remainingPaise > 0) {
+        list.push({
+          entry,
+          contactName: contactMap.get(entry.contactId) ?? "Unknown",
+          totalDuePaise: comp.totalDuePaise,
+          paidPaise: comp.paidPaise,
+          waivedPaise: comp.remainingPaise,
+        });
+      }
+    }
+    return list;
+  }, [contacts, entries, payments]);
+
+  const partialSettleItems = useMemo<SettlePartialItem[]>(
+    () =>
+      partialDebts.map((d) => ({
+        id: d.entry.id,
+        title: d.contactName,
+        subtitle: `${d.entry.direction === "receive" ? "To Receive" : "To Pay"}${d.entry.note ? ` · ${d.entry.note}` : ""}`,
+        originalAmount: d.totalDuePaise,
+        paidAmount: d.paidPaise,
+        waivedAmount: d.waivedPaise,
+      })),
+    [partialDebts]
+  );
+
+  const handleSettlePartialDebts = async (selectedIds: string[]) => {
+    const idSet = new Set(selectedIds);
+    const targets = partialDebts.filter((d) => idSet.has(d.entry.id));
+    if (targets.length === 0) return;
+
+    const snapshots = targets.map((d) => ({
+      id: d.entry.id,
+      prevPrincipal: d.entry.principalAmount,
+      prevSettled: d.entry.settled,
+      prevSettledAt: d.entry.settledAt,
+      paidPaise: d.paidPaise,
+      waivedPaise: d.waivedPaise,
+    }));
+    const totalWaived = snapshots.reduce((s, x) => s + x.waivedPaise, 0);
+    const today = getLocalIsoDate();
+    const db = getLocalDb();
+
+    await Promise.all(
+      snapshots.map((item) =>
+        db.debtEntries.update(item.id, {
+          principalAmount: item.paidPaise,
+          settled: true,
+          settledAt: today,
+          ...touchSyncMeta(),
+        })
+      )
+    );
+
+    showToast({
+      message: `Settled ${snapshots.length} partial Udhaar ${snapshots.length === 1 ? "entry" : "entries"} as Full Paid (waived ${formatCurrency(totalWaived)})`,
+      onUndo: async () => {
+        await Promise.all(
+          snapshots.map((item) =>
+            db.debtEntries.update(item.id, {
+              principalAmount: item.prevPrincipal,
+              settled: item.prevSettled,
+              settledAt: item.prevSettledAt,
+              ...touchSyncMeta(),
+            })
+          )
+        );
+      },
+    });
+  };
 
   const filteredSummaries = personSummaries.filter((s) => {
     if (search.trim() && !s.contact.name.toLowerCase().includes(search.toLowerCase())) {
@@ -328,7 +417,18 @@ export function DebtModule() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {partialDebts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSettlePartialOpen(true)}
+              className="min-h-[42px] px-3 rounded-xl bg-income/12 border border-income/30 text-xs font-semibold text-income hover:bg-income/20 flex items-center gap-1.5 cursor-pointer transition-colors"
+              title="Waive remaining balance on selected partially paid Udhaar entries and mark them settled"
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>Settle Partial ({partialDebts.length})</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={entries.length === 0}
@@ -696,6 +796,16 @@ export function DebtModule() {
         onDeleteContact={(c) => {
           void handleDeleteContact(c);
         }}
+      />
+
+      <SettlePartialSheet
+        open={settlePartialOpen}
+        onClose={() => setSettlePartialOpen(false)}
+        title="Settle Partial Udhaar Entries"
+        subtitle="Match principal to what was already paid, waive the remaining balance, and mark selected entries settled (stopping future interest)."
+        originalLabel="Total Due"
+        items={partialSettleItems}
+        onConfirm={handleSettlePartialDebts}
       />
     </section>
   );

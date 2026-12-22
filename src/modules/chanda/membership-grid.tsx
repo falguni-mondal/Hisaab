@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   Check,
+  CheckCheck,
   Download,
   Filter,
   MessageCircle,
@@ -15,6 +16,10 @@ import {
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
+import {
+  SettlePartialSheet,
+  type SettlePartialItem,
+} from "@/components/ui/settle-partial-sheet";
 import {
   createSyncMeta,
   getLocalDb,
@@ -92,6 +97,7 @@ export function MembershipGrid({
   const [cellDate, setCellDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
+  const [settlePartialOpen, setSettlePartialOpen] = useState(false);
 
   const periods = useMemo(
     () => getPeriodsForYear(year, book.billingCycle),
@@ -112,6 +118,101 @@ export function MembershipGrid({
     }
     return map;
   }, [payments, year]);
+
+  const partialSlots = useMemo(() => {
+    const list: Array<{
+      payment: ChandaMembershipPayment;
+      member: ChandaMember;
+      period: BillingPeriod;
+      slotExpected: Paise;
+      waived: Paise;
+    }> = [];
+    for (const member of members) {
+      const expectedFee = getExpectedPeriodFee(
+        member.monthlyFee,
+        book.billingCycle
+      );
+      for (const period of periods) {
+        const payment = paymentMap.get(`${member.id}::${period.key}`);
+        if (!payment || payment.paidAmount <= 0) continue;
+        const slotExpected =
+          payment.expectedAmount > 0 ? payment.expectedAmount : expectedFee;
+        if (payment.paidAmount < slotExpected) {
+          list.push({
+            payment,
+            member,
+            period,
+            slotExpected,
+            waived: slotExpected - payment.paidAmount,
+          });
+        }
+      }
+    }
+    return list;
+  }, [members, periods, paymentMap, book.billingCycle]);
+
+  const partialSettleItems = useMemo<SettlePartialItem[]>(
+    () =>
+      partialSlots.map((slot) => ({
+        id: slot.payment.id,
+        title: slot.member.name,
+        subtitle: `${slot.period.fullLabel}${slot.member.phone ? ` · ${slot.member.phone}` : ""}`,
+        originalAmount: slot.slotExpected,
+        paidAmount: slot.payment.paidAmount,
+        waivedAmount: slot.waived,
+      })),
+    [partialSlots, year]
+  );
+
+  const handleSettlePartialSlots = async (selectedIds: string[]) => {
+    const idSet = new Set(selectedIds);
+    const targets = partialSlots.filter((s) => idSet.has(s.payment.id));
+    if (targets.length === 0) return;
+
+    const snapshots = targets.map((s) => ({
+      id: s.payment.id,
+      prevExpected: s.payment.expectedAmount,
+      paid: s.payment.paidAmount,
+      waived: s.waived,
+    }));
+    const totalWaived = snapshots.reduce((sum, x) => sum + x.waived, 0);
+    const db = getLocalDb();
+
+    // Only adjust each slot's expectedAmount; member.monthlyFee stays untouched for future periods
+    await Promise.all(
+      snapshots.map((item) =>
+        db.chandaMembershipPayments.update(item.id, {
+          expectedAmount: item.paid,
+          ...touchSyncMeta(),
+        })
+      )
+    );
+
+    await onLogAudit(
+      "edit_entry",
+      `Settled ${snapshots.length} partial membership ${snapshots.length === 1 ? "slot" : "slots"} as Full Paid (waived ${formatCurrency(totalWaived, { locale })})`,
+      collectorName
+    );
+
+    showToast({
+      message: `Marked ${snapshots.length} membership ${snapshots.length === 1 ? "slot" : "slots"} as Full Paid (waived ${formatCurrency(totalWaived, { locale })})`,
+      onUndo: async () => {
+        await Promise.all(
+          snapshots.map((item) =>
+            db.chandaMembershipPayments.update(item.id, {
+              expectedAmount: item.prevExpected,
+              ...touchSyncMeta(),
+            })
+          )
+        );
+        await onLogAudit(
+          "edit_entry",
+          `Undid partial-to-full membership settlement for ${snapshots.length} ${snapshots.length === 1 ? "slot" : "slots"}`,
+          collectorName
+        );
+      },
+    });
+  };
 
   const visibleMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -410,23 +511,37 @@ export function MembershipGrid({
             </p>
           </div>
 
-          {/* Billing Cycle Switcher */}
-          <div className="inline-flex rounded-xl bg-canvas border border-border p-0.5 text-xs font-semibold">
-            {(["monthly", "quarterly", "yearly"] as const).map((cycle) => (
+          <div className="flex items-center gap-2 flex-wrap">
+            {partialSlots.length > 0 && (
               <button
-                key={cycle}
                 type="button"
-                onClick={() => void handleCycleChange(cycle)}
-                className={cn(
-                  "min-h-[34px] px-3 rounded-lg capitalize transition-colors cursor-pointer",
-                  book.billingCycle === cycle
-                    ? "bg-accent text-white"
-                    : "text-ink-muted hover:text-ink"
-                )}
+                onClick={() => setSettlePartialOpen(true)}
+                className="min-h-[36px] px-3 rounded-xl bg-income/12 border border-income/30 text-xs font-semibold text-income hover:bg-income/20 flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Convert selected partial membership slots to Full Paid without changing future monthly fees"
               >
-                {cycle}
+                <CheckCheck className="h-3.5 w-3.5" />
+                <span>Settle Partial ({partialSlots.length})</span>
               </button>
-            ))}
+            )}
+
+            {/* Billing Cycle Switcher (includes Fixed one-time amount) */}
+            <div className="inline-flex flex-wrap rounded-xl bg-canvas border border-border p-0.5 text-xs font-semibold">
+              {(["monthly", "quarterly", "yearly", "fixed"] as const).map((cycle) => (
+                <button
+                  key={cycle}
+                  type="button"
+                  onClick={() => void handleCycleChange(cycle)}
+                  className={cn(
+                    "min-h-[34px] px-2.5 sm:px-3 rounded-lg capitalize transition-colors cursor-pointer",
+                    book.billingCycle === cycle
+                      ? "bg-accent text-white"
+                      : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  {cycle}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -616,11 +731,13 @@ export function MembershipGrid({
                             className="text-[11px]"
                           />
                           /
-                          {book.billingCycle === "monthly"
-                            ? "mo"
-                            : book.billingCycle === "quarterly"
-                              ? "qtr"
-                              : "yr"}
+                          {book.billingCycle === "fixed"
+                            ? "fixed"
+                            : book.billingCycle === "monthly"
+                              ? "mo"
+                              : book.billingCycle === "quarterly"
+                                ? "qtr"
+                                : "yr"}
                         </div>
                       </td>
 
@@ -750,7 +867,11 @@ export function MembershipGrid({
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-medium text-ink-muted">
-                Monthly Fee (₹)
+                {book.billingCycle === "fixed"
+                  ? "Fixed Amount (₹)"
+                  : book.billingCycle === "yearly"
+                    ? "Annual Fee (base / mo ₹)"
+                    : "Base Monthly Fee (₹)"}
               </span>
               <MoneyInput valuePaise={mFee} onChangePaise={setMFee} />
             </label>
@@ -863,6 +984,16 @@ export function MembershipGrid({
           </div>
         </form>
       </BottomSheet>
+
+      <SettlePartialSheet
+        open={settlePartialOpen}
+        onClose={() => setSettlePartialOpen(false)}
+        title="Settle Partial Membership Slots"
+        subtitle="Match each selected slot's expected fee to what was actually paid. Future billing periods keep the regular fee."
+        originalLabel="Slot Fee"
+        items={partialSettleItems}
+        onConfirm={handleSettlePartialSlots}
+      />
     </div>
   );
 }

@@ -7,6 +7,65 @@ import type {
   Paise,
 } from "@/types/hisaab";
 
+export interface BookFieldSchema {
+  showPhone: boolean;
+  showReceipt: boolean;
+  showCollector: boolean;
+  showCategory: boolean;
+  showQuantity: boolean;
+  showUnitPrice: boolean;
+  showVendor: boolean;
+  showPurchasedToggle: boolean;
+  vendorLabel: string;
+  collectorLabel: string;
+  phoneLabel: string;
+  notePlaceholder: string;
+  categories: readonly string[];
+}
+
+export const CHANDA_EXPENSE_CATEGORIES = [
+  "Idol & Puja",
+  "Pandal & Decor",
+  "Prasad & Bhog",
+  "Sound & Light",
+  "Catering",
+  "Transport",
+  "Printing",
+  "Misc",
+] as const;
+
+export const SOCIETY_EXPENSE_CATEGORIES = [
+  "Security",
+  "Cleaning",
+  "Electricity",
+  "Water & Pump",
+  "Lift & Repair",
+  "Staff Salary",
+  "Maintenance",
+  "Misc",
+] as const;
+
+export const SHOPPING_CATEGORIES = [
+  "Groceries",
+  "Decor",
+  "Puja Items",
+  "Clothes",
+  "Electronics",
+  "Gifts",
+  "Misc",
+] as const;
+
+export const EVENT_BUDGET_CATEGORIES = [
+  "Venue",
+  "Catering",
+  "Decor",
+  "Sound & Light",
+  "Media",
+  "Logistics",
+  "Permits",
+  "Misc",
+] as const;
+
 export interface BookTypeMeta {
   type: BookType;
   label: string;
@@ -21,6 +80,11 @@ export interface BookTypeMeta {
   namePlaceholder: string;
   defaultShowSerialNo: boolean;
   defaultShowDate: boolean;
+  hasMembershipTab: boolean;
+  hasExpensesTab: boolean;
+  hasRapidCollect: boolean;
+  expenseCategories: readonly string[];
+  fields: BookFieldSchema;
 }
 
 export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
@@ -38,27 +102,65 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     namePlaceholder: "e.g. Subrata Banerjee",
     defaultShowSerialNo: true,
     defaultShowDate: true,
+    hasMembershipTab: true,
+    hasExpensesTab: true,
+    hasRapidCollect: true,
+    expenseCategories: CHANDA_EXPENSE_CATEGORIES,
+    fields: {
+      showPhone: true,
+      showReceipt: true,
+      showCollector: true,
+      showCategory: false,
+      showQuantity: false,
+      showUnitPrice: false,
+      showVendor: false,
+      showPurchasedToggle: false,
+      vendorLabel: "Vendor",
+      collectorLabel: "Collector Name",
+      phoneLabel: "Phone (WhatsApp)",
+      notePlaceholder: "e.g. Block A, morning slot",
+      categories: [],
+    },
   },
   shopping: {
     type: "shopping",
     label: "Shopping List",
     shortLabel: "Shopping",
     description: "Festival, wedding, or bulk purchase checklist & spend",
-    entryLabel: "Item / Vendor",
+    entryLabel: "Item Name",
     targetLabel: "Est. Budget",
     paidLabel: "Spent",
     dueLabel: "Remaining",
     refLabel: "Bill #",
     receiptPrefix: "SH",
-    namePlaceholder: "e.g. Pandal Lights & Sound",
+    namePlaceholder: "e.g. Gobindobhog Rice, Marigold garlands",
     defaultShowSerialNo: true,
     defaultShowDate: false,
+    hasMembershipTab: false,
+    hasExpensesTab: false,
+    hasRapidCollect: false,
+    expenseCategories: SHOPPING_CATEGORIES,
+    fields: {
+      showPhone: false,
+      showReceipt: true,
+      showCollector: false,
+      showCategory: true,
+      showQuantity: true,
+      showUnitPrice: true,
+      showVendor: true,
+      showPurchasedToggle: true,
+      vendorLabel: "Shop / Vendor",
+      collectorLabel: "Buyer",
+      phoneLabel: "Shop Phone",
+      notePlaceholder: "e.g. Brand preference or quality note",
+      categories: SHOPPING_CATEGORIES,
+    },
   },
   event_budget: {
     type: "event_budget",
     label: "Event Budget",
     shortLabel: "Event",
-    description: "Track allocated heads vs actual payouts for events",
+    description: "Track allocated heads vs actual vendor payouts",
     entryLabel: "Expense Head",
     targetLabel: "Allocated",
     paidLabel: "Paid",
@@ -68,6 +170,25 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     namePlaceholder: "e.g. Catering Advance",
     defaultShowSerialNo: true,
     defaultShowDate: true,
+    hasMembershipTab: false,
+    hasExpensesTab: false,
+    hasRapidCollect: false,
+    expenseCategories: EVENT_BUDGET_CATEGORIES,
+    fields: {
+      showPhone: true,
+      showReceipt: true,
+      showCollector: false,
+      showCategory: true,
+      showQuantity: false,
+      showUnitPrice: false,
+      showVendor: true,
+      showPurchasedToggle: false,
+      vendorLabel: "Vendor / Payee",
+      collectorLabel: "Approved By",
+      phoneLabel: "Vendor Phone",
+      notePlaceholder: "e.g. 50% advance, balance on event day",
+      categories: EVENT_BUDGET_CATEGORIES,
+    },
   },
   society_maintenance: {
     type: "society_maintenance",
@@ -83,6 +204,25 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     namePlaceholder: "e.g. Flat 3B · R. Chatterjee",
     defaultShowSerialNo: false,
     defaultShowDate: true,
+    hasMembershipTab: true,
+    hasExpensesTab: true,
+    hasRapidCollect: true,
+    expenseCategories: SOCIETY_EXPENSE_CATEGORIES,
+    fields: {
+      showPhone: true,
+      showReceipt: true,
+      showCollector: true,
+      showCategory: false,
+      showQuantity: false,
+      showUnitPrice: false,
+      showVendor: false,
+      showPurchasedToggle: false,
+      vendorLabel: "Vendor",
+      collectorLabel: "Secretary / Collector",
+      phoneLabel: "Resident Phone (WhatsApp)",
+      notePlaceholder: "e.g. Includes parking / generator fee",
+      categories: [],
+    },
   },
   custom: {
     type: "custom",
@@ -98,6 +238,25 @@ export const BOOK_TYPE_CONFIG: Record<BookType, BookTypeMeta> = {
     namePlaceholder: "e.g. Entry title",
     defaultShowSerialNo: true,
     defaultShowDate: true,
+    hasMembershipTab: false,
+    hasExpensesTab: false,
+    hasRapidCollect: true,
+    expenseCategories: CHANDA_EXPENSE_CATEGORIES,
+    fields: {
+      showPhone: true,
+      showReceipt: true,
+      showCollector: false,
+      showCategory: true,
+      showQuantity: false,
+      showUnitPrice: false,
+      showVendor: false,
+      showPurchasedToggle: false,
+      vendorLabel: "Party / Vendor",
+      collectorLabel: "Handled By",
+      phoneLabel: "Phone (optional)",
+      notePlaceholder: "Optional remark",
+      categories: ["General", "Payment", "Deposit", "Expense", "Misc"],
+    },
   },
 };
 
@@ -119,6 +278,24 @@ export function resolveBookColumns(
   return {
     showSerialNo: book.showSerialNo ?? defaults.defaultShowSerialNo,
     showDate: book.showDate ?? defaults.defaultShowDate,
+  };
+}
+
+export interface ResolvedBookFeatures {
+  showMembership: boolean;
+  showExpenses: boolean;
+  showRapidCollect: boolean;
+}
+
+/** Resolves which sub-tabs & quick modes logically belong to a book. */
+export function resolveBookFeatures(
+  book: Pick<ChandaBook, "bookType" | "enableMembership" | "enableExpenses">
+): ResolvedBookFeatures {
+  const meta = BOOK_TYPE_CONFIG[book.bookType];
+  return {
+    showMembership: book.enableMembership ?? meta.hasMembershipTab,
+    showExpenses: book.enableExpenses ?? meta.hasExpensesTab,
+    showRapidCollect: meta.hasRapidCollect,
   };
 }
 

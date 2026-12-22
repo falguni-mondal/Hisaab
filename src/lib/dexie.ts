@@ -6,6 +6,7 @@ import type {
   ChandaAuditLog,
   ChandaBook,
   ChandaEntry,
+  ChandaExpense,
   ChandaMember,
   ChandaMembershipPayment,
   DebtContact,
@@ -48,6 +49,7 @@ export class HisaabDatabase extends Dexie {
 
   chandaBooks!: EntityTable<ChandaBook, "id">;
   chandaEntries!: EntityTable<ChandaEntry, "id">;
+  chandaExpenses!: EntityTable<ChandaExpense, "id">;
   chandaMembers!: EntityTable<ChandaMember, "id">;
   chandaMembershipPayments!: EntityTable<ChandaMembershipPayment, "id">;
   chandaAuditLogs!: EntityTable<ChandaAuditLog, "id">;
@@ -105,6 +107,11 @@ export class HisaabDatabase extends Dexie {
 
     this.version(3).stores({
       savingsGoals: "id, targetDate, updatedAt, deletedAt, syncStatus",
+    });
+
+    this.version(4).stores({
+      chandaExpenses:
+        "id, bookId, year, serialNo, date, category, updatedAt, deletedAt, syncStatus",
     });
   }
 }
