@@ -1,11 +1,13 @@
 export class ApiError extends Error {
   readonly status: number;
+  readonly code?: string;
   readonly details?: unknown;
 
-  constructor(message: string, status: number, details?: unknown) {
+  constructor(message: string, status: number, details?: unknown, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
     this.details = details;
   }
 }
@@ -144,8 +146,18 @@ export function isCapacitorNative(): boolean {
 
 function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
-  const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  // In local browser dev, always hit same-origin Next.js API routes even if
+  // NEXT_PUBLIC_API_BASE_URL is set in .env.local for mobile builds.
+  if (
+    !isCapacitorNative() &&
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1")
+  ) {
+    return normalizedPath;
+  }
+  const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
   return `${base}${normalizedPath}`;
 }
 
@@ -211,12 +223,21 @@ export async function apiFetch<T = unknown>(
   }
 
   if (!response.ok) {
+    const rec =
+      payload && typeof payload === "object"
+        ? (payload as Record<string, unknown>)
+        : null;
+    const code =
+      rec && typeof rec.code === "string" ? rec.code : undefined;
     const message =
-      (payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error: unknown }).error)
+      (rec && typeof rec.message === "string" && rec.message.trim()
+        ? rec.message
+        : null) ||
+      (rec && typeof rec.error === "string" && rec.error.trim()
+        ? rec.error
         : null) ||
       `Request failed with status ${response.status}`;
-    throw new ApiError(message, response.status, payload);
+    throw new ApiError(message, response.status, payload, code);
   }
 
   return payload as T;
