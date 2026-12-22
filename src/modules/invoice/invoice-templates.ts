@@ -209,6 +209,66 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       tableStyle: "bordered",
     },
   },
+  {
+    id: "midnight-obsidian",
+    name: "Midnight Obsidian",
+    category: "Executive",
+    description: "Obsidian black hero banner with electric cyan-slate contrast",
+    style: {
+      ...BASE_TOGGLES,
+      primaryColor: "#0F172A",
+      accentColor: "#0284C7",
+      surfaceTint: "#F8FAFC",
+      fontFamily: "sans",
+      headerLayout: "banner",
+      tableStyle: "bold",
+    },
+  },
+  {
+    id: "royal-saffron",
+    name: "Royal Saffron",
+    category: "Creative",
+    description: "Regal Indian marigold & deep maroon editorial letterhead",
+    style: {
+      ...BASE_TOGGLES,
+      primaryColor: "#9A3412",
+      accentColor: "#D97706",
+      surfaceTint: "#FFFBEB",
+      fontFamily: "serif",
+      headerLayout: "centered",
+      tableStyle: "striped",
+    },
+  },
+  {
+    id: "nordic-frost",
+    name: "Nordic Frost",
+    category: "Minimal",
+    description: "Scandinavian glacier blue architectural grid with airy spacing",
+    style: {
+      ...BASE_TOGGLES,
+      primaryColor: "#1D4ED8",
+      accentColor: "#1E293B",
+      surfaceTint: "#EFF6FF",
+      fontFamily: "sans",
+      headerLayout: "split",
+      tableStyle: "minimal",
+    },
+  },
+  {
+    id: "atelier-emerald",
+    name: "Atelier Emerald",
+    category: "Creative",
+    description: "Botanical forest ribbon paired with warm antique gold accents",
+    style: {
+      ...BASE_TOGGLES,
+      primaryColor: "#065F46",
+      accentColor: "#B45309",
+      surfaceTint: "#F0FDF4",
+      fontFamily: "serif",
+      headerLayout: "sidebar",
+      tableStyle: "bold",
+    },
+  },
 ];
 
 export const COLOR_PRESET_SWATCHES = [
@@ -218,8 +278,8 @@ export const COLOR_PRESET_SWATCHES = [
   { label: "Indigo", primary: "#4338CA", accent: "#1E1B4B", tint: "#EEF2FF" },
   { label: "Coral", primary: "#E11D48", accent: "#1E293B", tint: "#FFF1F2" },
   { label: "Gold", primary: "#A16207", accent: "#1C1917", tint: "#FEFCE8" },
-  { label: "Terracotta", primary: "#C2410C", accent: "#431407", tint: "#FFF7ED" },
-  { label: "Obsidian", primary: "#18181B", accent: "#3F3F46", tint: "#FAFAFA" },
+  { label: "Saffron", primary: "#9A3412", accent: "#D97706", tint: "#FFFBEB" },
+  { label: "Obsidian", primary: "#0F172A", accent: "#0284C7", tint: "#F8FAFC" },
 ] as const;
 
 export const DOCUMENT_TITLE_PRESETS = [
