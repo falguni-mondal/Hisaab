@@ -79,6 +79,17 @@ export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "overdue";
 export type InvoiceFontFamily = "sans" | "serif" | "mono";
 export type InvoiceHeaderLayout = "split" | "banner" | "centered" | "sidebar";
 export type InvoiceTableStyle = "striped" | "bordered" | "minimal" | "bold";
+export type InvoiceHeaderVariant = "filled" | "outlined" | "tinted" | "clean";
+export type InvoiceHeaderAlign = "split" | "center" | "left";
+export type InvoicePageFrame =
+  | "none"
+  | "top-bar"
+  | "ribbon"
+  | "editorial-border"
+  | "corner-accent";
+export type InvoiceTotalsStyle = "filled" | "outlined" | "minimal";
+export type InvoiceCornerStyle = "sharp" | "rounded" | "soft";
+export type InvoiceLogoBackdrop = "none" | "pill";
 
 export interface InvoiceTemplateStyle {
   primaryColor: string;
@@ -87,6 +98,14 @@ export interface InvoiceTemplateStyle {
   fontFamily: InvoiceFontFamily;
   headerLayout: InvoiceHeaderLayout;
   tableStyle: InvoiceTableStyle;
+  /** Optional granular customization toggles (backward-compatible with saved templates) */
+  headerVariant?: InvoiceHeaderVariant;
+  headerAlign?: InvoiceHeaderAlign;
+  pageFrame?: InvoicePageFrame;
+  totalsStyle?: InvoiceTotalsStyle;
+  cornerStyle?: InvoiceCornerStyle;
+  logoBackdrop?: InvoiceLogoBackdrop;
+  showWatermark?: boolean;
   documentTitle: string;
   footerNote: string;
   showLogo: boolean;

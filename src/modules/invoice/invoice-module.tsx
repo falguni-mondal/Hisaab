@@ -62,6 +62,7 @@ import {
   DEFAULT_INVOICE_TEMPLATE_ID,
   DOCUMENT_TITLE_PRESETS,
   getTemplateNameById,
+  normalizeInvoiceStyle,
   resolveInvoiceStyle,
 } from "@/modules/invoice/invoice-templates";
 import { SignaturePad } from "@/modules/invoice/signature-pad";
@@ -71,13 +72,18 @@ import type {
   BusinessProfile,
   Invoice,
   InvoiceClient,
+  InvoiceCornerStyle,
   InvoiceFontFamily,
-  InvoiceHeaderLayout,
+  InvoiceHeaderAlign,
+  InvoiceHeaderVariant,
   InvoiceLineItem,
+  InvoiceLogoBackdrop,
+  InvoicePageFrame,
   InvoiceStatus,
   InvoiceTableStyle,
   InvoiceTemplate,
   InvoiceTemplateStyle,
+  InvoiceTotalsStyle,
   Paise,
 } from "@/types/hisaab";
 
@@ -1291,12 +1297,20 @@ export function InvoiceModule() {
               </div>
             </div>
             {bizLogo ? (
-              <div className="rounded-lg bg-white border border-border p-2.5 flex items-center justify-center">
+              <div
+                style={{
+                  backgroundImage:
+                    "linear-gradient(45deg, rgba(148,163,184,0.16) 25%, transparent 25%), linear-gradient(-45deg, rgba(148,163,184,0.16) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(148,163,184,0.16) 75%), linear-gradient(-45deg, transparent 75%, rgba(148,163,184,0.16) 75%)",
+                  backgroundSize: "12px 12px",
+                  backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
+                }}
+                className="rounded-lg bg-canvas border border-border p-2.5 flex items-center justify-center"
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={bizLogo}
                   alt="Uploaded business logo"
-                  className="max-h-14 max-w-[200px] object-contain"
+                  className="max-h-14 max-w-[200px] object-contain bg-transparent"
                 />
               </div>
             ) : (
@@ -1826,101 +1840,157 @@ export function InvoiceModule() {
                         )}
                       >
                         {/* Mini Visual Skeleton */}
-                        <button
-                          type="button"
-                          onClick={() => applyTemplateChoice(tpl.id, tpl.style)}
-                          className="w-full text-left space-y-1.5 cursor-pointer"
-                        >
-                          <div
-                            style={{
-                              borderLeft:
-                                tpl.style.headerLayout === "sidebar"
-                                  ? `4px solid ${tpl.style.primaryColor}`
-                                  : undefined,
-                            }}
-                            className="h-12 rounded-lg bg-white border border-slate-200 overflow-hidden p-1.5 flex flex-col justify-between"
-                          >
-                            <div
-                              style={{
-                                backgroundColor:
-                                  tpl.style.headerLayout === "banner"
-                                    ? tpl.style.primaryColor
-                                    : "transparent",
-                                borderBottom:
-                                  tpl.style.headerLayout !== "banner"
-                                    ? `1.5px solid ${tpl.style.primaryColor}`
-                                    : "none",
-                              }}
-                              className={cn(
-                                "h-3.5 rounded-xs flex items-center px-1",
-                                tpl.style.headerLayout === "centered"
-                                  ? "justify-center"
-                                  : "justify-between"
-                              )}
+                        {(() => {
+                          const norm = normalizeInvoiceStyle(tpl.style);
+                          const isHdrFilled = norm.headerVariant === "filled";
+                          const isHdrOutlined = norm.headerVariant === "outlined";
+                          const isHdrTinted = norm.headerVariant === "tinted";
+                          const cornerCls =
+                            norm.cornerStyle === "sharp"
+                              ? "rounded-[2px]"
+                              : norm.cornerStyle === "soft"
+                                ? "rounded-xl"
+                                : "rounded-lg";
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => applyTemplateChoice(tpl.id, norm)}
+                              className="w-full text-left space-y-1.5 cursor-pointer"
                             >
-                              <span
-                                style={{
-                                  backgroundColor:
-                                    tpl.style.headerLayout === "banner"
-                                      ? "#FFFFFF"
-                                      : tpl.style.primaryColor,
-                                }}
-                                className="h-1.5 w-8 rounded-full"
-                              />
-                              {tpl.style.headerLayout !== "centered" && (
-                                <span
-                                  style={{
-                                    backgroundColor:
-                                      tpl.style.headerLayout === "banner"
-                                        ? "rgba(255,255,255,0.75)"
-                                        : tpl.style.accentColor,
-                                  }}
-                                  className="h-1 w-5 rounded-full"
-                                />
-                              )}
-                            </div>
-                            <div className="space-y-1">
                               <div
                                 style={{
-                                  backgroundColor:
-                                    tpl.style.tableStyle === "bold"
-                                      ? tpl.style.primaryColor
-                                      : tpl.style.tableStyle === "minimal"
-                                        ? "transparent"
-                                        : tpl.style.accentColor,
-                                  borderBottom:
-                                    tpl.style.tableStyle === "minimal"
-                                      ? `1px solid ${tpl.style.primaryColor}`
+                                  borderLeft:
+                                    norm.pageFrame === "ribbon"
+                                      ? `4px solid ${norm.primaryColor}`
+                                      : undefined,
+                                  borderColor:
+                                    norm.pageFrame === "editorial-border"
+                                      ? norm.primaryColor
                                       : undefined,
                                 }}
-                                className="h-1.5 w-full rounded-xs"
-                              />
-                              <div
-                                style={{
-                                  backgroundColor: tpl.style.surfaceTint,
-                                }}
-                                className="h-1.5 w-4/5 rounded-xs"
-                              />
-                            </div>
-                          </div>
+                                className={cn(
+                                  "h-14 bg-white border border-slate-200 overflow-hidden flex flex-col justify-between relative",
+                                  cornerCls
+                                )}
+                              >
+                                {norm.pageFrame === "top-bar" && (
+                                  <div
+                                    style={{ backgroundColor: norm.primaryColor }}
+                                    className="h-1 w-full shrink-0"
+                                  />
+                                )}
+                                {norm.pageFrame === "corner-accent" && (
+                                  <div
+                                    style={{ backgroundColor: norm.accentColor }}
+                                    className="h-1 w-6 shrink-0"
+                                  />
+                                )}
+                                <div className="p-1.5 flex-1 flex flex-col justify-between">
+                                  <div
+                                    style={{
+                                      backgroundColor: isHdrFilled
+                                        ? norm.primaryColor
+                                        : isHdrTinted
+                                          ? norm.surfaceTint
+                                          : "transparent",
+                                      border: isHdrOutlined
+                                        ? `1px solid ${norm.primaryColor}`
+                                        : undefined,
+                                      borderBottom:
+                                        !isHdrFilled && !isHdrOutlined
+                                          ? `1.5px solid ${norm.primaryColor}`
+                                          : undefined,
+                                    }}
+                                    className={cn(
+                                      "h-4 rounded-[2px] flex items-center px-1 gap-1",
+                                      norm.headerAlign === "center"
+                                        ? "justify-center"
+                                        : norm.headerAlign === "left"
+                                          ? "justify-start"
+                                          : "justify-between"
+                                    )}
+                                  >
+                                    <span
+                                      style={{
+                                        backgroundColor: isHdrFilled
+                                          ? "#FFFFFF"
+                                          : norm.primaryColor,
+                                      }}
+                                      className="h-1.5 w-8 rounded-full"
+                                    />
+                                    {norm.headerAlign !== "center" && (
+                                      <span
+                                        style={{
+                                          backgroundColor: isHdrFilled
+                                            ? "rgba(255,255,255,0.72)"
+                                            : norm.accentColor,
+                                        }}
+                                        className="h-1 w-4 rounded-full"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="space-y-1">
+                                    <div
+                                      style={{
+                                        backgroundColor:
+                                          norm.tableStyle === "bold"
+                                            ? norm.primaryColor
+                                            : norm.tableStyle === "minimal"
+                                              ? "transparent"
+                                              : norm.accentColor,
+                                        borderBottom:
+                                          norm.tableStyle === "minimal"
+                                            ? `1px solid ${norm.primaryColor}`
+                                            : undefined,
+                                      }}
+                                      className="h-1.5 w-full rounded-[1px]"
+                                    />
+                                    <div className="flex items-center justify-between gap-1">
+                                      <div
+                                        style={{ backgroundColor: norm.surfaceTint }}
+                                        className="h-1.5 w-3/5 rounded-[1px]"
+                                      />
+                                      <div
+                                        style={{
+                                          backgroundColor:
+                                            norm.totalsStyle === "filled"
+                                              ? norm.primaryColor
+                                              : "transparent",
+                                          border:
+                                            norm.totalsStyle === "outlined"
+                                              ? `1px solid ${norm.primaryColor}`
+                                              : undefined,
+                                          borderTop:
+                                            norm.totalsStyle === "minimal"
+                                              ? `1px solid ${norm.primaryColor}`
+                                              : undefined,
+                                        }}
+                                        className="h-1.5 w-1/4 rounded-[1px]"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
 
-                          <div>
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-xs font-bold text-ink truncate">
-                                {tpl.name}
-                              </span>
-                              <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-surface text-ink-muted">
-                                {tpl.category}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-ink-muted line-clamp-1">
-                              {tpl.description}
-                            </p>
-                          </div>
-                        </button>
+                              <div>
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-xs font-bold text-ink truncate">
+                                    {tpl.name}
+                                  </span>
+                                  <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-surface text-ink-muted">
+                                    {tpl.category}
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-ink-muted line-clamp-1">
+                                  {tpl.description}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })()}
                         <div className="flex items-center justify-between pt-1 border-t border-border/60">
                           <span className="text-[10px] text-ink-muted capitalize">
-                            {tpl.style.fontFamily} · {tpl.style.headerLayout}
+                            {normalizeInvoiceStyle(tpl.style).headerVariant} · {normalizeInvoiceStyle(tpl.style).headerAlign}
                           </span>
                           <button
                             type="button"
@@ -2064,138 +2134,332 @@ export function InvoiceModule() {
                   </div>
                 </div>
 
-                {/* Typography, Header Layout & Table Style */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <label className="space-y-1">
-                    <span className="text-[11px] font-semibold text-ink-muted">
-                      Typography
-                    </span>
-                    <select
-                      value={draftStyle.fontFamily}
-                      onChange={(e) =>
-                        patchStyle({
-                          fontFamily: e.target.value as InvoiceFontFamily,
-                        })
-                      }
-                      className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
-                    >
-                      <option value="sans">Modern Sans</option>
-                      <option value="serif">Editorial Serif</option>
-                      <option value="mono">Technical Mono</option>
-                    </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] font-semibold text-ink-muted">
-                      Header Layout
-                    </span>
-                    <select
-                      value={draftStyle.headerLayout}
-                      onChange={(e) =>
-                        patchStyle({
-                          headerLayout: e.target.value as InvoiceHeaderLayout,
-                        })
-                      }
-                      className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
-                    >
-                      <option value="split">Split Header</option>
-                      <option value="banner">Full Color Banner</option>
-                      <option value="centered">Centered Letterhead</option>
-                      <option value="sidebar">Left Accent Bar</option>
-                    </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] font-semibold text-ink-muted">
-                      Table Style
-                    </span>
-                    <select
-                      value={draftStyle.tableStyle}
-                      onChange={(e) =>
-                        patchStyle({
-                          tableStyle: e.target.value as InvoiceTableStyle,
-                        })
-                      }
-                      className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
-                    >
-                      <option value="striped">Zebra Striped</option>
-                      <option value="bordered">Full Grid Border</option>
-                      <option value="minimal">Minimal Hairline</option>
-                      <option value="bold">Bold Brand Header</option>
-                    </select>
-                  </label>
-                </div>
+                {/* Composable Design Controls — Live Toggles for Any Template */}
+                {(() => {
+                  const activeTokens = normalizeInvoiceStyle(draftStyle);
+                  return (
+                    <div className="space-y-3">
+                      {/* Header Fill Style & Alignment */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Header Style
+                          </span>
+                          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "filled", label: "Filled" },
+                                { id: "outlined", label: "Outlined" },
+                                { id: "tinted", label: "Tinted" },
+                                { id: "clean", label: "Clean" },
+                              ] as const satisfies readonly { id: InvoiceHeaderVariant; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ headerVariant: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.headerVariant === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
 
-                {/* Document Title & Footer Note */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-ink-muted">
-                      Document Title
-                    </span>
-                    <input
-                      type="text"
-                      list="doc-title-presets"
-                      value={draftStyle.documentTitle}
-                      onChange={(e) =>
-                        patchStyle({ documentTitle: e.target.value })
-                      }
-                      placeholder="TAX INVOICE"
-                      className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
-                    />
-                    <datalist id="doc-title-presets">
-                      {DOCUMENT_TITLE_PRESETS.map((t) => (
-                        <option key={t} value={t} />
-                      ))}
-                    </datalist>
-                  </div>
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-ink-muted">
-                      Footer Tagline
-                    </span>
-                    <input
-                      type="text"
-                      value={draftStyle.footerNote}
-                      onChange={(e) =>
-                        patchStyle({ footerNote: e.target.value })
-                      }
-                      placeholder="Thank you for your business!"
-                      className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
-                    />
-                  </div>
-                </div>
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Header Alignment
+                          </span>
+                          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "split", label: "Split" },
+                                { id: "center", label: "Center" },
+                                { id: "left", label: "Left" },
+                              ] as const satisfies readonly { id: InvoiceHeaderAlign; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ headerAlign: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.headerAlign === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
 
-                {/* Visibility Toggles */}
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-semibold text-ink-muted">
-                    Visible Sections
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {(
-                      [
-                        { key: "showLogo", label: "Logo" },
-                        { key: "showGstin", label: "GSTIN" },
-                        { key: "showHsn", label: "HSN/SAC" },
-                        { key: "showUpiQr", label: "UPI QR" },
-                        { key: "showAmountInWords", label: "In Words" },
-                        { key: "showBankDetails", label: "Bank Info" },
-                        { key: "showSignature", label: "Signature" },
-                        { key: "showNotes", label: "Notes" },
-                      ] as const
-                    ).map((toggle) => (
-                      <label
-                        key={toggle.key}
-                        className="min-h-[34px] rounded-lg bg-surface border border-border px-2.5 flex items-center justify-between text-[11px] font-medium text-ink cursor-pointer"
-                      >
-                        <span>{toggle.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={draftStyle[toggle.key]}
-                          onChange={(e) =>
-                            patchStyle({ [toggle.key]: e.target.checked })
-                          }
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
+                      {/* Page Frame */}
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-ink-muted">
+                          Page Frame &amp; Accent
+                        </span>
+                        <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface border border-border">
+                          {(
+                            [
+                              { id: "none", label: "None" },
+                              { id: "top-bar", label: "Top Bar" },
+                              { id: "ribbon", label: "Ribbon" },
+                              { id: "editorial-border", label: "Frame" },
+                              { id: "corner-accent", label: "Corner" },
+                            ] as const satisfies readonly { id: InvoicePageFrame; label: string }[]
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => patchStyle({ pageFrame: opt.id })}
+                              className={cn(
+                                "min-h-[30px] rounded-lg text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer",
+                                activeTokens.pageFrame === opt.id
+                                  ? "bg-accent text-white shadow-xs"
+                                  : "text-ink-muted hover:text-ink"
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Totals Style, Corners & Logo Backdrop */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Totals Card
+                          </span>
+                          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "filled", label: "Filled" },
+                                { id: "outlined", label: "Outlined" },
+                                { id: "minimal", label: "Minimal" },
+                              ] as const satisfies readonly { id: InvoiceTotalsStyle; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ totalsStyle: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.totalsStyle === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Corner Radius
+                          </span>
+                          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "sharp", label: "Sharp" },
+                                { id: "rounded", label: "Balanced" },
+                                { id: "soft", label: "Soft" },
+                              ] as const satisfies readonly { id: InvoiceCornerStyle; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ cornerStyle: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.cornerStyle === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Logo Background
+                          </span>
+                          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "none", label: "Transparent" },
+                                { id: "pill", label: "Soft Pill" },
+                              ] as const satisfies readonly { id: InvoiceLogoBackdrop; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ logoBackdrop: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.logoBackdrop === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Typography & Table Style */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Typography
+                          </span>
+                          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "sans", label: "Sans" },
+                                { id: "serif", label: "Serif" },
+                                { id: "mono", label: "Mono" },
+                              ] as const satisfies readonly { id: InvoiceFontFamily; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ fontFamily: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.fontFamily === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Table Style
+                          </span>
+                          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface border border-border">
+                            {(
+                              [
+                                { id: "striped", label: "Striped" },
+                                { id: "bordered", label: "Grid" },
+                                { id: "minimal", label: "Minimal" },
+                                { id: "bold", label: "Bold" },
+                              ] as const satisfies readonly { id: InvoiceTableStyle; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => patchStyle({ tableStyle: opt.id })}
+                                className={cn(
+                                  "min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer",
+                                  activeTokens.tableStyle === opt.id
+                                    ? "bg-accent text-white shadow-xs"
+                                    : "text-ink-muted hover:text-ink"
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Document Title & Footer Note */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Document Title
+                          </span>
+                          <input
+                            type="text"
+                            list="doc-title-presets"
+                            value={draftStyle.documentTitle}
+                            onChange={(e) =>
+                              patchStyle({ documentTitle: e.target.value })
+                            }
+                            placeholder="TAX INVOICE"
+                            className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
+                          />
+                          <datalist id="doc-title-presets">
+                            {DOCUMENT_TITLE_PRESETS.map((t) => (
+                              <option key={t} value={t} />
+                            ))}
+                          </datalist>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Footer Tagline
+                          </span>
+                          <input
+                            type="text"
+                            value={draftStyle.footerNote}
+                            onChange={(e) =>
+                              patchStyle({ footerNote: e.target.value })
+                            }
+                            placeholder="Thank you for your business!"
+                            className="w-full min-h-[38px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Visibility Toggles */}
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold text-ink-muted">
+                          Visible Sections &amp; Accents
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          {(
+                            [
+                              { key: "showLogo", label: "Logo" },
+                              { key: "showGstin", label: "GSTIN" },
+                              { key: "showHsn", label: "HSN/SAC" },
+                              { key: "showUpiQr", label: "UPI QR" },
+                              { key: "showAmountInWords", label: "In Words" },
+                              { key: "showBankDetails", label: "Bank Info" },
+                              { key: "showSignature", label: "Signature" },
+                              { key: "showNotes", label: "Notes" },
+                              { key: "showWatermark", label: "Watermark" },
+                            ] as const
+                          ).map((toggle) => (
+                            <label
+                              key={toggle.key}
+                              className="min-h-[34px] rounded-lg bg-surface border border-border px-2.5 flex items-center justify-between text-[11px] font-medium text-ink cursor-pointer"
+                            >
+                              <span>{toggle.label}</span>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(activeTokens[toggle.key])}
+                                onChange={(e) =>
+                                  patchStyle({ [toggle.key]: e.target.checked })
+                                }
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

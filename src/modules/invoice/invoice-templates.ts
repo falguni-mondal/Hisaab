@@ -1,8 +1,14 @@
 import type {
   BusinessProfile,
   Invoice,
+  InvoiceCornerStyle,
+  InvoiceHeaderAlign,
+  InvoiceHeaderVariant,
+  InvoiceLogoBackdrop,
+  InvoicePageFrame,
   InvoiceTemplate,
   InvoiceTemplateStyle,
+  InvoiceTotalsStyle,
 } from "@/types/hisaab";
 
 export interface BuiltInInvoiceTemplate {
@@ -26,6 +32,8 @@ const BASE_TOGGLES = {
   showBankDetails: true,
   showSignature: true,
   showNotes: true,
+  logoBackdrop: "none" as InvoiceLogoBackdrop,
+  showWatermark: false,
 } as const;
 
 export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
@@ -33,7 +41,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "modern-teal",
     name: "Modern Teal",
     category: "Modern",
-    description: "Hisaab signature split header with crisp teal & navy contrast",
+    description: "Clean Swiss split header, gradient top bar & crisp teal contrast",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#0D9488",
@@ -41,6 +49,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F3FAF9",
       fontFamily: "sans",
       headerLayout: "split",
+      headerVariant: "clean",
+      headerAlign: "split",
+      pageFrame: "top-bar",
+      totalsStyle: "filled",
+      cornerStyle: "rounded",
       tableStyle: "striped",
     },
   },
@@ -48,7 +61,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "classic-gst",
     name: "Classic GST",
     category: "GST",
-    description: "Traditional Indian GST tax ledger with full bordered grid",
+    description: "Chartered-accountant framed header & full bordered tax grid",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#1E3A5F",
@@ -56,6 +69,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F8FAFC",
       fontFamily: "sans",
       headerLayout: "split",
+      headerVariant: "outlined",
+      headerAlign: "split",
+      pageFrame: "editorial-border",
+      totalsStyle: "outlined",
+      cornerStyle: "sharp",
       tableStyle: "bordered",
     },
   },
@@ -63,7 +81,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "executive-navy",
     name: "Executive Navy",
     category: "Executive",
-    description: "Full-bleed dark navy banner with gold-slate boardroom polish",
+    description: "Full-bleed dark navy hero banner with warm gold accents",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#172554",
@@ -71,14 +89,19 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F8FAFC",
       fontFamily: "sans",
       headerLayout: "banner",
+      headerVariant: "filled",
+      headerAlign: "split",
+      pageFrame: "none",
+      totalsStyle: "filled",
+      cornerStyle: "rounded",
       tableStyle: "bold",
     },
   },
   {
     id: "minimalist-mono",
-    name: "Minimalist Mono",
+    name: "Swiss Minimal",
     category: "Minimal",
-    description: "Architectural monospace layout with whisper-light hairlines",
+    description: "Left-aligned architectural monospace inspired by Linear & Vercel",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#18181B",
@@ -86,14 +109,19 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#FAFAFA",
       fontFamily: "mono",
       headerLayout: "split",
+      headerVariant: "clean",
+      headerAlign: "left",
+      pageFrame: "none",
+      totalsStyle: "minimal",
+      cornerStyle: "sharp",
       tableStyle: "minimal",
     },
   },
   {
     id: "editorial-serif",
-    name: "Editorial Serif",
+    name: "Atelier Ivory",
     category: "Executive",
-    description: "Centered serif letterhead on warm ivory for boutiques & law",
+    description: "Centered serif letterhead with double museum frame & watermark",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#44403C",
@@ -101,14 +129,20 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#FAF8F5",
       fontFamily: "serif",
       headerLayout: "centered",
+      headerVariant: "tinted",
+      headerAlign: "center",
+      pageFrame: "editorial-border",
+      totalsStyle: "minimal",
+      cornerStyle: "sharp",
       tableStyle: "minimal",
+      showWatermark: true,
     },
   },
   {
     id: "emerald-ledger",
     name: "Emerald Ledger",
     category: "GST",
-    description: "Accounting-first forest emerald banner with clean striped rows",
+    description: "Filled emerald hero with geometric corner accent & striped rows",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#047857",
@@ -116,14 +150,19 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#ECFDF5",
       fontFamily: "sans",
       headerLayout: "banner",
+      headerVariant: "filled",
+      headerAlign: "split",
+      pageFrame: "corner-accent",
+      totalsStyle: "filled",
+      cornerStyle: "rounded",
       tableStyle: "striped",
     },
   },
   {
     id: "coral-creative",
-    name: "Coral Creative",
+    name: "Coral Studio",
     category: "Creative",
-    description: "Studio sidebar accent for designers, agencies & freelancers",
+    description: "Left-aligned agency folio with bold vertical studio ribbon",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#E11D48",
@@ -131,6 +170,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#FFF1F2",
       fontFamily: "sans",
       headerLayout: "sidebar",
+      headerVariant: "clean",
+      headerAlign: "left",
+      pageFrame: "ribbon",
+      totalsStyle: "outlined",
+      cornerStyle: "soft",
       tableStyle: "minimal",
     },
   },
@@ -138,7 +182,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "corporate-slate",
     name: "Corporate Slate",
     category: "Executive",
-    description: "High-density enterprise slate with structured bordered cells",
+    description: "Outlined enterprise header with side ribbon & crisp data grid",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#334155",
@@ -146,29 +190,40 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F1F5F9",
       fontFamily: "sans",
       headerLayout: "sidebar",
+      headerVariant: "outlined",
+      headerAlign: "split",
+      pageFrame: "ribbon",
+      totalsStyle: "filled",
+      cornerStyle: "sharp",
       tableStyle: "bordered",
     },
   },
   {
     id: "luxury-gold",
-    name: "Luxury Gold",
+    name: "Obsidian & Gold",
     category: "Creative",
-    description: "Obsidian & champagne gold centered serif for premium brands",
+    description: "Centered black-tie gold banner with double editorial border",
     style: {
       ...BASE_TOGGLES,
-      primaryColor: "#A16207",
-      accentColor: "#1C1917",
+      primaryColor: "#1C1917",
+      accentColor: "#B45309",
       surfaceTint: "#FEFCE8",
       fontFamily: "serif",
       headerLayout: "centered",
+      headerVariant: "filled",
+      headerAlign: "center",
+      pageFrame: "editorial-border",
+      totalsStyle: "outlined",
+      cornerStyle: "sharp",
       tableStyle: "bold",
+      showWatermark: true,
     },
   },
   {
     id: "bold-indigo",
-    name: "Bold Indigo",
+    name: "Electric Indigo",
     category: "Modern",
-    description: "Electric indigo banner built for SaaS, tech & product teams",
+    description: "SaaS-grade indigo hero with soft cards & geometric corner accent",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#4338CA",
@@ -176,6 +231,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#EEF2FF",
       fontFamily: "sans",
       headerLayout: "banner",
+      headerVariant: "filled",
+      headerAlign: "split",
+      pageFrame: "corner-accent",
+      totalsStyle: "filled",
+      cornerStyle: "soft",
       tableStyle: "striped",
     },
   },
@@ -183,7 +243,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "terracotta-craft",
     name: "Terracotta Craft",
     category: "Creative",
-    description: "Warm terracotta sidebar & sand tint for D2C and artisan shops",
+    description: "Warm tinted left-aligned craft bill with terracotta side ribbon",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#C2410C",
@@ -191,14 +251,19 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#FFF7ED",
       fontFamily: "serif",
       headerLayout: "sidebar",
+      headerVariant: "tinted",
+      headerAlign: "left",
+      pageFrame: "ribbon",
+      totalsStyle: "outlined",
+      cornerStyle: "soft",
       tableStyle: "striped",
     },
   },
   {
     id: "compact-retail",
-    name: "Compact Retail",
+    name: "Retail Express",
     category: "Retail",
-    description: "High-clarity retail & wholesale bill with bold monospace totals",
+    description: "Sharp outlined retail bill with high-contrast monospace totals",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#0369A1",
@@ -206,6 +271,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F0F9FF",
       fontFamily: "mono",
       headerLayout: "split",
+      headerVariant: "outlined",
+      headerAlign: "split",
+      pageFrame: "top-bar",
+      totalsStyle: "filled",
+      cornerStyle: "sharp",
       tableStyle: "bordered",
     },
   },
@@ -213,7 +283,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "midnight-obsidian",
     name: "Midnight Obsidian",
     category: "Executive",
-    description: "Obsidian black hero banner with electric cyan-slate contrast",
+    description: "Obsidian left-aligned hero banner with electric sky highlight",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#0F172A",
@@ -221,6 +291,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F8FAFC",
       fontFamily: "sans",
       headerLayout: "banner",
+      headerVariant: "filled",
+      headerAlign: "left",
+      pageFrame: "top-bar",
+      totalsStyle: "filled",
+      cornerStyle: "sharp",
       tableStyle: "bold",
     },
   },
@@ -228,7 +303,7 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
     id: "royal-saffron",
     name: "Royal Saffron",
     category: "Creative",
-    description: "Regal Indian marigold & deep maroon editorial letterhead",
+    description: "Outlined deep-maroon centered letterhead with marigold rules",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#9A3412",
@@ -236,14 +311,20 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#FFFBEB",
       fontFamily: "serif",
       headerLayout: "centered",
+      headerVariant: "outlined",
+      headerAlign: "center",
+      pageFrame: "editorial-border",
+      totalsStyle: "outlined",
+      cornerStyle: "rounded",
       tableStyle: "striped",
+      showWatermark: true,
     },
   },
   {
     id: "nordic-frost",
     name: "Nordic Frost",
     category: "Minimal",
-    description: "Scandinavian glacier blue architectural grid with airy spacing",
+    description: "Airy glacier-blue Swiss minimalism with corner accent & hairline totals",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#1D4ED8",
@@ -251,14 +332,19 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#EFF6FF",
       fontFamily: "sans",
       headerLayout: "split",
+      headerVariant: "clean",
+      headerAlign: "split",
+      pageFrame: "corner-accent",
+      totalsStyle: "minimal",
+      cornerStyle: "soft",
       tableStyle: "minimal",
     },
   },
   {
     id: "atelier-emerald",
-    name: "Atelier Emerald",
+    name: "Botanical Atelier",
     category: "Creative",
-    description: "Botanical forest ribbon paired with warm antique gold accents",
+    description: "Tinted forest-emerald centered serif with antique gold ribbon",
     style: {
       ...BASE_TOGGLES,
       primaryColor: "#065F46",
@@ -266,6 +352,11 @@ export const BUILT_IN_INVOICE_TEMPLATES: readonly BuiltInInvoiceTemplate[] = [
       surfaceTint: "#F0FDF4",
       fontFamily: "serif",
       headerLayout: "sidebar",
+      headerVariant: "tinted",
+      headerAlign: "center",
+      pageFrame: "ribbon",
+      totalsStyle: "filled",
+      cornerStyle: "rounded",
       tableStyle: "bold",
     },
   },
@@ -277,7 +368,7 @@ export const COLOR_PRESET_SWATCHES = [
   { label: "Emerald", primary: "#047857", accent: "#064E3B", tint: "#ECFDF5" },
   { label: "Indigo", primary: "#4338CA", accent: "#1E1B4B", tint: "#EEF2FF" },
   { label: "Coral", primary: "#E11D48", accent: "#1E293B", tint: "#FFF1F2" },
-  { label: "Gold", primary: "#A16207", accent: "#1C1917", tint: "#FEFCE8" },
+  { label: "Gold", primary: "#1C1917", accent: "#B45309", tint: "#FEFCE8" },
   { label: "Saffron", primary: "#9A3412", accent: "#D97706", tint: "#FFFBEB" },
   { label: "Obsidian", primary: "#0F172A", accent: "#0284C7", tint: "#F8FAFC" },
 ] as const;
@@ -289,6 +380,60 @@ export const DOCUMENT_TITLE_PRESETS = [
   "ESTIMATE",
   "RECEIPT",
 ] as const;
+
+/**
+ * Normalizes any InvoiceTemplateStyle (including older saved snapshots without
+ * the new granular fields) so every renderer has guaranteed concrete design tokens.
+ */
+export interface ResolvedInvoiceDesignTokens extends InvoiceTemplateStyle {
+  headerVariant: InvoiceHeaderVariant;
+  headerAlign: InvoiceHeaderAlign;
+  pageFrame: InvoicePageFrame;
+  totalsStyle: InvoiceTotalsStyle;
+  cornerStyle: InvoiceCornerStyle;
+  logoBackdrop: InvoiceLogoBackdrop;
+  showWatermark: boolean;
+}
+
+export function normalizeInvoiceStyle(
+  style: InvoiceTemplateStyle
+): ResolvedInvoiceDesignTokens {
+  const headerVariant: InvoiceHeaderVariant =
+    style.headerVariant ??
+    (style.headerLayout === "banner"
+      ? "filled"
+      : style.headerLayout === "centered"
+        ? "tinted"
+        : "clean");
+
+  const headerAlign: InvoiceHeaderAlign =
+    style.headerAlign ??
+    (style.headerLayout === "centered" ? "center" : "split");
+
+  const pageFrame: InvoicePageFrame =
+    style.pageFrame ??
+    (style.headerLayout === "sidebar"
+      ? "ribbon"
+      : style.headerLayout === "split"
+        ? "top-bar"
+        : "none");
+
+  const totalsStyle: InvoiceTotalsStyle = style.totalsStyle ?? "filled";
+  const cornerStyle: InvoiceCornerStyle = style.cornerStyle ?? "rounded";
+  const logoBackdrop: InvoiceLogoBackdrop = style.logoBackdrop ?? "none";
+  const showWatermark = style.showWatermark ?? false;
+
+  return {
+    ...style,
+    headerVariant,
+    headerAlign,
+    pageFrame,
+    totalsStyle,
+    cornerStyle,
+    logoBackdrop,
+    showWatermark,
+  };
+}
 
 export function getBuiltInTemplateById(id?: string): BuiltInInvoiceTemplate {
   return (
@@ -305,12 +450,12 @@ export function resolveInvoiceStyle(
   invoice?: Pick<Invoice, "templateId" | "styleSnapshot" | "gstEnabled"> | null,
   profile?: Pick<BusinessProfile, "defaultTemplateId"> | null,
   customTemplates?: readonly InvoiceTemplate[]
-): InvoiceTemplateStyle {
+): ResolvedInvoiceDesignTokens {
   if (invoice?.styleSnapshot) {
-    return {
+    return normalizeInvoiceStyle({
       ...BUILT_IN_INVOICE_TEMPLATES[0].style,
       ...invoice.styleSnapshot,
-    };
+    });
   }
 
   const targetId =
@@ -322,15 +467,18 @@ export function resolveInvoiceStyle(
     (t) => t.id === targetId && t.deletedAt === null
   );
   if (customMatch) {
-    return { ...BUILT_IN_INVOICE_TEMPLATES[0].style, ...customMatch.style };
+    return normalizeInvoiceStyle({
+      ...BUILT_IN_INVOICE_TEMPLATES[0].style,
+      ...customMatch.style,
+    });
   }
 
   const builtIn = getBuiltInTemplateById(targetId);
-  return {
+  return normalizeInvoiceStyle({
     ...builtIn.style,
     documentTitle:
       invoice && !invoice.gstEnabled ? "INVOICE" : builtIn.style.documentTitle,
-  };
+  });
 }
 
 export function getTemplateNameById(
@@ -345,8 +493,8 @@ export function getTemplateNameById(
 
 /**
  * Client-side HTML5 Canvas logo compressor.
- * Resizes uploaded images to fit within 420x180px preserving aspect ratio and
- * outputs a lightweight PNG dataURL (safe for Dexie, PDF, DOCX, and Print).
+ * Resizes uploaded images to fit within 420x180px preserving full alpha transparency
+ * and outputs a lightweight PNG dataURL (safe for Dexie, PDF, DOCX, and Print).
  */
 export async function compressLogoFile(file: File): Promise<string> {
   if (!file.type.startsWith("image/")) {
@@ -387,6 +535,6 @@ export async function compressLogoFile(file: File): Promise<string> {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
-  // PNG preserves transparency cleanly for @react-pdf/renderer & docx ImageRun
+  // PNG preserves alpha transparency cleanly for Preview, PDF, DOCX, and Print
   return canvas.toDataURL("image/png");
 }

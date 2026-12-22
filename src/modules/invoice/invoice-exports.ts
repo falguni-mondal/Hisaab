@@ -95,16 +95,34 @@ export async function exportInvoicePdf(
 
   const fmt = (p: Paise) =>
     `Rs. ${formatCurrency(p, { locale, hideSymbol: true })}`;
-  const isBanner = tpl.headerLayout === "banner";
-  const isCentered = tpl.headerLayout === "centered";
-  const isSidebar = tpl.headerLayout === "sidebar";
-  const isSplit = tpl.headerLayout === "split";
+  const isFilled = tpl.headerVariant === "filled";
+  const isOutlined = tpl.headerVariant === "outlined";
+  const isTinted = tpl.headerVariant === "tinted";
+  const isClean = tpl.headerVariant === "clean";
+
+  const isCenter = tpl.headerAlign === "center";
+  const isLeft = tpl.headerAlign === "left";
+
+  const hasTopBar = tpl.pageFrame === "top-bar";
+  const hasRibbon = tpl.pageFrame === "ribbon";
+  const hasEditorialBorder = tpl.pageFrame === "editorial-border";
+  const hasCornerAccent = tpl.pageFrame === "corner-accent";
+
+  const radCard =
+    tpl.cornerStyle === "sharp" ? 2 : tpl.cornerStyle === "soft" ? 10 : 5;
+
   const docTitle =
     tpl.documentTitle.trim() ||
     (invoice.gstEnabled ? "TAX INVOICE" : "INVOICE");
 
   const paidAmount = Math.min(invoice.paidAmount ?? 0, totals.grandTotal);
   const balanceDue = Math.max(0, totals.grandTotal - paidAmount);
+  const bizNameText = profile?.businessName || "Hisaab Invoice";
+  const monogram = bizNameText
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("");
 
   const tableHeadBg =
     tpl.tableStyle === "minimal"
@@ -127,63 +145,77 @@ export async function exportInvoicePdf(
 
   const styles = StyleSheet.create({
     page: {
-      padding: 0,
+      padding: hasEditorialBorder ? 12 : 0,
       fontSize: 9,
       fontFamily: pdfFontFamily(tpl.fontFamily),
       color: "#132238",
-      borderLeftWidth: isSidebar ? 10 : 0,
+      borderLeftWidth: hasRibbon ? 10 : 0,
       borderLeftColor: tpl.primaryColor,
+      position: "relative",
+    },
+    editorialOuter: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: tpl.primaryColor,
+      borderRadius: radCard,
+      overflow: "hidden",
+      position: "relative",
+    },
+    watermark: {
+      position: "absolute",
+      top: "40%",
+      left: 0,
+      right: 0,
+      textAlign: "center",
+      fontSize: 74,
+      fontWeight: "bold",
+      color: tpl.primaryColor,
+      opacity: 0.045,
+      letterSpacing: 8,
     },
     topBar: {
       height: 5,
       backgroundColor: tpl.primaryColor,
     },
-    bannerHeader: {
-      backgroundColor: tpl.primaryColor,
-      borderBottomWidth: 3.5,
-      borderBottomColor: tpl.accentColor,
-      color: "#FFFFFF",
-      paddingVertical: 20,
-      paddingHorizontal: 28,
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-start",
+    cornerAccentBar: {
+      height: 4,
+      width: 64,
+      backgroundColor: tpl.accentColor,
     },
-    centeredHeader: {
-      backgroundColor: tpl.surfaceTint,
-      borderBottomWidth: 1,
-      borderBottomColor: "#CBD5E1",
-      paddingVertical: 18,
-      paddingHorizontal: 28,
-      alignItems: "center",
+    headerSurface: {
+      backgroundColor: isFilled
+        ? tpl.primaryColor
+        : isTinted
+          ? tpl.surfaceTint
+          : "#FFFFFF",
+      borderBottomWidth: isFilled ? 3.5 : isTinted ? 1 : isClean ? 1.5 : 1.5,
+      borderBottomColor: isFilled
+        ? tpl.accentColor
+        : isTinted
+          ? "#CBD5E1"
+          : tpl.primaryColor,
+      borderWidth: isOutlined ? 1.5 : 0,
+      borderColor: isOutlined ? tpl.primaryColor : "transparent",
+      borderRadius: isOutlined ? radCard : 0,
+      marginHorizontal: isOutlined ? (hasRibbon ? 24 : 28) : isClean ? (hasRibbon ? 24 : 28) : 0,
+      marginTop: isOutlined ? 18 : isClean ? 18 : 0,
+      paddingVertical: isClean ? 12 : isOutlined ? 14 : 18,
+      paddingHorizontal: isClean ? 0 : isOutlined ? 16 : 28,
     },
     bodyWrap: {
-      paddingHorizontal: isSidebar ? 24 : 28,
-      paddingVertical: 20,
+      paddingHorizontal: hasRibbon ? 24 : 28,
+      paddingVertical: 18,
     },
-    topRow: {
+    splitRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "flex-start",
-      borderBottomWidth: 1.5,
-      borderBottomColor: tpl.primaryColor,
-      paddingBottom: 12,
-      marginBottom: 14,
     },
     metaCard: {
-      backgroundColor: tpl.surfaceTint,
+      backgroundColor: isFilled ? "rgba(255,255,255,0.14)" : isOutlined ? "#FFFFFF" : tpl.surfaceTint,
       borderWidth: 0.75,
-      borderColor: "#CBD5E1",
-      borderRadius: 5,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
-      minWidth: 162,
-    },
-    bannerMetaCard: {
-      backgroundColor: "rgba(255,255,255,0.14)",
-      borderWidth: 0.75,
-      borderColor: "rgba(255,255,255,0.28)",
-      borderRadius: 5,
+      borderColor: isFilled ? "rgba(255,255,255,0.28)" : "#CBD5E1",
+      borderRadius: radCard,
       paddingVertical: 8,
       paddingHorizontal: 10,
       minWidth: 162,
@@ -194,43 +226,53 @@ export async function exportInvoicePdf(
       alignItems: "center",
       marginTop: 3,
     },
-    centeredStrip: {
+    stripRow: {
       flexDirection: "row",
       width: "100%",
-      backgroundColor: "#FFFFFF",
+      backgroundColor: isFilled ? "rgba(255,255,255,0.12)" : "#FFFFFF",
       borderWidth: 0.75,
-      borderColor: "#CBD5E1",
-      borderRadius: 5,
+      borderColor: isFilled ? "rgba(255,255,255,0.28)" : "#CBD5E1",
+      borderRadius: radCard,
       paddingVertical: 6,
       marginTop: 10,
     },
-    centeredStripCell: {
+    stripCell: {
       flex: 1,
-      alignItems: "center",
-      paddingHorizontal: 6,
+      alignItems: isCenter ? "center" : "flex-start",
+      paddingHorizontal: 8,
+    },
+    logoPillWrap: {
+      backgroundColor: "#FFFFFF",
+      paddingVertical: 3,
+      paddingHorizontal: 7,
+      borderRadius: radCard,
+      alignSelf: isCenter ? "center" : "flex-start",
+      marginBottom: 5,
     },
     logoImg: {
       maxWidth: 125,
       maxHeight: 40,
       objectFit: "contain",
-      marginBottom: 5,
+      marginBottom: tpl.logoBackdrop === "pill" ? 0 : 5,
     },
     bizName: {
       fontSize: 16,
       fontWeight: "bold",
-      color: isBanner ? "#FFFFFF" : tpl.primaryColor,
+      color: isFilled ? "#FFFFFF" : tpl.primaryColor,
+      textAlign: isCenter ? "center" : "left",
     },
     invBadge: {
       fontSize: 11,
       fontWeight: "bold",
       letterSpacing: 1.2,
-      color: isBanner ? "#FFFFFF" : tpl.accentColor,
-      textAlign: isCentered ? "center" : "right",
+      color: isFilled ? "#FFFFFF" : tpl.accentColor,
+      textAlign: isCenter ? "center" : isLeft ? "left" : "right",
     },
     muted: {
       fontSize: 8,
-      color: isBanner ? "#E2E8F0" : "#52627A",
+      color: isFilled ? "#E2E8F0" : "#52627A",
       marginTop: 2,
+      textAlign: isCenter ? "center" : "left",
     },
     mutedBody: { fontSize: 8, color: "#52627A", marginTop: 2 },
     billBox: {
@@ -240,17 +282,17 @@ export async function exportInvoicePdf(
       backgroundColor: tpl.surfaceTint,
       paddingVertical: 10,
       paddingHorizontal: 12,
-      borderRadius: 5,
+      borderRadius: radCard,
       marginBottom: 14,
       borderWidth: 0.75,
       borderColor: "#E2E8F0",
-      borderLeftWidth: isSidebar ? 3 : 0.75,
-      borderLeftColor: isSidebar ? tpl.primaryColor : "#E2E8F0",
+      borderLeftWidth: hasRibbon ? 3 : 0.75,
+      borderLeftColor: hasRibbon ? tpl.primaryColor : "#E2E8F0",
     },
     tableWrap: {
       borderWidth: tpl.tableStyle === "minimal" ? 0 : 0.75,
       borderColor: tpl.tableStyle === "bordered" ? "#CBD5E1" : "#E2E8F0",
-      borderRadius: tpl.tableStyle === "minimal" ? 0 : 4,
+      borderRadius: tpl.tableStyle === "minimal" ? 0 : radCard,
       overflow: "hidden",
     },
     tableHead: {
@@ -294,15 +336,15 @@ export async function exportInvoicePdf(
       marginLeft: "auto",
     },
     totalsCard: {
-      borderWidth: 0.75,
-      borderColor: "#CBD5E1",
-      borderRadius: 5,
+      borderWidth: tpl.totalsStyle === "minimal" ? 0 : tpl.totalsStyle === "outlined" ? 1.25 : 0.75,
+      borderColor: tpl.totalsStyle === "outlined" ? tpl.primaryColor : "#CBD5E1",
+      borderRadius: tpl.totalsStyle === "minimal" ? 0 : radCard,
       overflow: "hidden",
     },
     totalsBody: {
-      backgroundColor: tpl.surfaceTint,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
+      backgroundColor: tpl.totalsStyle === "filled" ? tpl.surfaceTint : "#FFFFFF",
+      paddingVertical: tpl.totalsStyle === "minimal" ? 4 : 8,
+      paddingHorizontal: tpl.totalsStyle === "minimal" ? 0 : 10,
     },
     totLine: {
       flexDirection: "row",
@@ -314,10 +356,12 @@ export async function exportInvoicePdf(
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      backgroundColor: tpl.primaryColor,
-      color: "#FFFFFF",
+      backgroundColor: tpl.totalsStyle === "filled" ? tpl.primaryColor : "#FFFFFF",
+      color: tpl.totalsStyle === "filled" ? "#FFFFFF" : tpl.primaryColor,
+      borderTopWidth: tpl.totalsStyle === "filled" ? 0 : 1.5,
+      borderTopColor: tpl.primaryColor,
       paddingVertical: 8,
-      paddingHorizontal: 10,
+      paddingHorizontal: tpl.totalsStyle === "minimal" ? 0 : 10,
       fontSize: 10.5,
       fontWeight: "bold",
     },
@@ -327,7 +371,7 @@ export async function exportInvoicePdf(
       gap: 8,
       borderWidth: 0.75,
       borderColor: "#CBD5E1",
-      borderRadius: 5,
+      borderRadius: radCard,
       padding: 7,
       backgroundColor: "#F8FAFC",
     },
@@ -364,20 +408,28 @@ export async function exportInvoicePdf(
     },
   });
 
+  const logoNode =
+    tpl.showLogo && profile?.logoDataUrl
+      ? tpl.logoBackdrop === "pill"
+        ? React.createElement(
+            View,
+            { style: styles.logoPillWrap },
+            React.createElement(Image, {
+              src: profile.logoDataUrl,
+              style: styles.logoImg,
+            })
+          )
+        : React.createElement(Image, {
+            src: profile.logoDataUrl,
+            style: styles.logoImg,
+          })
+      : null;
+
   const headerLeft = React.createElement(
     View,
     { style: { maxWidth: "58%" } },
-    tpl.showLogo && profile?.logoDataUrl
-      ? React.createElement(Image, {
-          src: profile.logoDataUrl,
-          style: styles.logoImg,
-        })
-      : null,
-    React.createElement(
-      Text,
-      { style: styles.bizName },
-      profile?.businessName || "Hisaab Invoice"
-    ),
+    logoNode,
+    React.createElement(Text, { style: styles.bizName }, bizNameText),
     tpl.showGstin && profile?.gstin
       ? React.createElement(Text, { style: styles.muted }, `GSTIN: ${profile.gstin}`)
       : null,
@@ -391,14 +443,14 @@ export async function exportInvoicePdf(
 
   const headerRight = React.createElement(
     View,
-    { style: isBanner ? styles.bannerMetaCard : styles.metaCard },
+    { style: styles.metaCard },
     React.createElement(Text, { style: styles.invBadge }, docTitle),
     React.createElement(
       View,
       {
         style: {
           borderTopWidth: 0.5,
-          borderTopColor: isBanner ? "rgba(255,255,255,0.25)" : "#CBD5E1",
+          borderTopColor: isFilled ? "rgba(255,255,255,0.25)" : "#CBD5E1",
           marginTop: 5,
           paddingTop: 4,
         },
@@ -409,7 +461,7 @@ export async function exportInvoicePdf(
         React.createElement(Text, { style: styles.muted }, "Invoice #"),
         React.createElement(
           Text,
-          { style: { fontSize: 8.5, fontWeight: "bold", color: isBanner ? "#FFFFFF" : "#0F172A" } },
+          { style: { fontSize: 8.5, fontWeight: "bold", color: isFilled ? "#FFFFFF" : "#0F172A" } },
           invoice.invoiceNumber
         )
       ),
@@ -419,7 +471,7 @@ export async function exportInvoicePdf(
         React.createElement(Text, { style: styles.muted }, "Issued"),
         React.createElement(
           Text,
-          { style: { fontSize: 8, color: isBanner ? "#FFFFFF" : "#334155" } },
+          { style: { fontSize: 8, color: isFilled ? "#FFFFFF" : "#334155" } },
           invoice.issueDate
         )
       ),
@@ -429,83 +481,122 @@ export async function exportInvoicePdf(
         React.createElement(Text, { style: styles.muted }, "Due"),
         React.createElement(
           Text,
-          { style: { fontSize: 8, color: isBanner ? "#FFFFFF" : "#334155" } },
+          { style: { fontSize: 8, color: isFilled ? "#FFFFFF" : "#334155" } },
           invoice.dueDate
         )
       )
     )
   );
 
-  const centeredHeaderEl = React.createElement(
+  const metaStrip = React.createElement(
     View,
-    { style: styles.centeredHeader },
-    tpl.showLogo && profile?.logoDataUrl
-      ? React.createElement(Image, {
-          src: profile.logoDataUrl,
-          style: styles.logoImg,
-        })
-      : null,
+    { style: styles.stripRow },
     React.createElement(
-      Text,
-      { style: styles.bizName },
-      profile?.businessName || "Hisaab Invoice"
-    ),
-    tpl.showGstin && profile?.gstin
-      ? React.createElement(Text, { style: styles.mutedBody }, `GSTIN: ${profile.gstin}`)
-      : null,
-    profile?.address
-      ? React.createElement(Text, { style: [styles.mutedBody, { textAlign: "center" }] }, profile.address)
-      : null,
-    profile?.phone
-      ? React.createElement(Text, { style: styles.mutedBody }, `Ph: ${profile.phone}`)
-      : null,
-    React.createElement(
-      Text,
-      { style: [styles.invBadge, { marginTop: 8 }] },
-      docTitle
+      View,
+      { style: styles.stripCell },
+      React.createElement(
+        Text,
+        { style: { fontSize: 7, color: isFilled ? "rgba(255,255,255,0.72)" : "#94A3B8" } },
+        "INVOICE NO."
+      ),
+      React.createElement(
+        Text,
+        { style: { fontSize: 9, fontWeight: "bold", marginTop: 2, color: isFilled ? "#FFFFFF" : "#0F172A" } },
+        invoice.invoiceNumber
+      )
     ),
     React.createElement(
       View,
-      { style: styles.centeredStrip },
+      {
+        style: [
+          styles.stripCell,
+          {
+            borderLeftWidth: 0.5,
+            borderRightWidth: 0.5,
+            borderColor: isFilled ? "rgba(255,255,255,0.25)" : "#CBD5E1",
+          },
+        ],
+      },
       React.createElement(
-        View,
-        { style: styles.centeredStripCell },
-        React.createElement(Text, { style: { fontSize: 7, color: "#94A3B8" } }, "INVOICE NO."),
-        React.createElement(Text, { style: { fontSize: 9, fontWeight: "bold", marginTop: 2 } }, invoice.invoiceNumber)
+        Text,
+        { style: { fontSize: 7, color: isFilled ? "rgba(255,255,255,0.72)" : "#94A3B8" } },
+        "ISSUE DATE"
       ),
       React.createElement(
-        View,
-        { style: [styles.centeredStripCell, { borderLeftWidth: 0.5, borderRightWidth: 0.5, borderColor: "#CBD5E1" }] },
-        React.createElement(Text, { style: { fontSize: 7, color: "#94A3B8" } }, "ISSUE DATE"),
-        React.createElement(Text, { style: { fontSize: 9, marginTop: 2 } }, invoice.issueDate)
+        Text,
+        { style: { fontSize: 9, marginTop: 2, color: isFilled ? "#FFFFFF" : "#334155" } },
+        invoice.issueDate
+      )
+    ),
+    React.createElement(
+      View,
+      { style: styles.stripCell },
+      React.createElement(
+        Text,
+        { style: { fontSize: 7, color: isFilled ? "rgba(255,255,255,0.72)" : "#94A3B8" } },
+        "DUE DATE"
       ),
       React.createElement(
-        View,
-        { style: styles.centeredStripCell },
-        React.createElement(Text, { style: { fontSize: 7, color: "#94A3B8" } }, "DUE DATE"),
-        React.createElement(Text, { style: { fontSize: 9, marginTop: 2 } }, invoice.dueDate)
+        Text,
+        { style: { fontSize: 9, marginTop: 2, color: isFilled ? "#FFFFFF" : "#334155" } },
+        invoice.dueDate
       )
     )
   );
 
-  const doc = React.createElement(
-    Document,
-    null,
-    React.createElement(
-      Page,
-      { size: "A4", style: styles.page },
-      isSplit ? React.createElement(View, { style: styles.topBar }) : null,
-      isBanner
-        ? React.createElement(View, { style: styles.bannerHeader }, headerLeft, headerRight)
-        : isCentered
-          ? centeredHeaderEl
-          : null,
-      React.createElement(
+  const headerSection = isCenter
+    ? React.createElement(
         View,
-        { style: styles.bodyWrap },
-        !isBanner && !isCentered
-          ? React.createElement(View, { style: styles.topRow }, headerLeft, headerRight)
+        { style: [styles.headerSurface, { alignItems: "center" }] },
+        logoNode,
+        React.createElement(Text, { style: styles.bizName }, bizNameText),
+        tpl.showGstin && profile?.gstin
+          ? React.createElement(Text, { style: styles.muted }, `GSTIN: ${profile.gstin}`)
           : null,
+        profile?.address
+          ? React.createElement(Text, { style: styles.muted }, profile.address)
+          : null,
+        profile?.phone
+          ? React.createElement(Text, { style: styles.muted }, `Ph: ${profile.phone}`)
+          : null,
+        React.createElement(Text, { style: [styles.invBadge, { marginTop: 8 }] }, docTitle),
+        metaStrip
+      )
+    : isLeft
+      ? React.createElement(
+          View,
+          { style: styles.headerSurface },
+          logoNode,
+          React.createElement(Text, { style: styles.invBadge }, docTitle),
+          React.createElement(Text, { style: [styles.bizName, { marginTop: 3 }] }, bizNameText),
+          tpl.showGstin && profile?.gstin
+            ? React.createElement(Text, { style: styles.muted }, `GSTIN: ${profile.gstin}`)
+            : null,
+          profile?.address
+            ? React.createElement(Text, { style: styles.muted }, profile.address)
+            : null,
+          profile?.phone
+            ? React.createElement(Text, { style: styles.muted }, `Ph: ${profile.phone}`)
+            : null,
+          metaStrip
+        )
+      : React.createElement(
+          View,
+          { style: [styles.headerSurface, styles.splitRow] },
+          headerLeft,
+          headerRight
+        );
+
+  const pageInner = [
+    hasTopBar ? React.createElement(View, { key: "tb", style: styles.topBar }) : null,
+    hasCornerAccent ? React.createElement(View, { key: "ca", style: styles.cornerAccentBar }) : null,
+    tpl.showWatermark && monogram
+      ? React.createElement(Text, { key: "wm", style: styles.watermark }, monogram)
+      : null,
+    React.createElement(View, { key: "hdr" }, headerSection),
+    React.createElement(
+      View,
+      { key: "body", style: styles.bodyWrap },
         React.createElement(
           View,
           { style: styles.billBox },
@@ -750,6 +841,17 @@ export async function exportInvoicePdf(
           ? React.createElement(Text, { style: styles.footerNote }, tpl.footerNote.trim())
           : null
       )
+  ];
+
+  const doc = React.createElement(
+    Document,
+    null,
+    React.createElement(
+      Page,
+      { size: "A4", style: styles.page },
+      hasEditorialBorder
+        ? React.createElement(View, { style: styles.editorialOuter }, ...pageInner)
+        : pageInner
     )
   );
 
@@ -1066,10 +1168,28 @@ export async function printInvoice(
   const paidAmount = Math.min(invoice.paidAmount ?? 0, totals.grandTotal);
   const balanceDue = Math.max(0, totals.grandTotal - paidAmount);
 
-  const isBanner = !isThermal && tpl.headerLayout === "banner";
-  const isCentered = isThermal || tpl.headerLayout === "centered";
-  const isSidebar = !isThermal && tpl.headerLayout === "sidebar";
-  const isSplit = !isThermal && tpl.headerLayout === "split";
+  const isFilled = !isThermal && tpl.headerVariant === "filled";
+  const isOutlined = !isThermal && tpl.headerVariant === "outlined";
+  const isTinted = !isThermal && tpl.headerVariant === "tinted";
+  const isClean = !isThermal && tpl.headerVariant === "clean";
+
+  const isCenter = isThermal || tpl.headerAlign === "center";
+  const isLeft = !isThermal && tpl.headerAlign === "left";
+
+  const hasTopBar = !isThermal && tpl.pageFrame === "top-bar";
+  const hasRibbon = !isThermal && tpl.pageFrame === "ribbon";
+  const hasEditorialBorder = !isThermal && tpl.pageFrame === "editorial-border";
+  const hasCornerAccent = !isThermal && tpl.pageFrame === "corner-accent";
+
+  const radCard =
+    tpl.cornerStyle === "sharp" ? "2px" : tpl.cornerStyle === "soft" ? "14px" : "8px";
+  const bizNameText = profile?.businessName || "Hisaab Invoice";
+  const monogram = bizNameText
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("");
+  const logoClass = tpl.logoBackdrop === "pill" ? "logo-pill" : "logo";
 
   const rowsHtml = totals.lines
     .map((l, idx) => {
@@ -1091,44 +1211,42 @@ export async function printInvoice(
     })
     .join("");
 
-  const a4HeaderHtml = isBanner
-    ? `<div class="banner-hdr">
-        <div class="hdr-left">
-          ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" class="logo-banner" />` : ""}
-          <div class="biz">${escapeHtml(profile?.businessName || "Hisaab Invoice")}</div>
-          ${tpl.showGstin && profile?.gstin ? `<div class="sub mono">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ""}
-          ${profile?.address ? `<div class="sub">${escapeHtml(profile.address)}</div>` : ""}
-          ${profile?.phone ? `<div class="sub">Ph: ${escapeHtml(profile.phone)}</div>` : ""}
+  const a4HeaderHtml = isCenter
+    ? `<div class="hdr-shell hdr-center">
+        ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" class="${logoClass}" />` : ""}
+        <div class="biz">${escapeHtml(bizNameText)}</div>
+        <div class="sub-inline">
+          ${tpl.showGstin && profile?.gstin ? `<span class="mono">GSTIN: ${escapeHtml(profile.gstin)}</span>` : ""}
+          ${profile?.phone ? `<span>Ph: ${escapeHtml(profile.phone)}</span>` : ""}
         </div>
-        <div class="meta-card-banner">
-          <div class="doc-title">${escapeHtml(docTitle)}</div>
-          <div class="meta-divider-banner">
-            <div class="meta-row"><span>Invoice #</span><span class="mono strong">${escapeHtml(invoice.invoiceNumber)}</span></div>
-            <div class="meta-row"><span>Issued</span><span class="mono">${escapeHtml(invoice.issueDate)}</span></div>
-            <div class="meta-row"><span>Due</span><span class="mono">${escapeHtml(invoice.dueDate)}</span></div>
-          </div>
+        ${profile?.address ? `<div class="sub">${escapeHtml(profile.address)}</div>` : ""}
+        <div class="centered-title-wrap"><span class="rule"></span><span class="doc-title">${escapeHtml(docTitle)}</span><span class="rule"></span></div>
+        <div class="meta-strip">
+          <div class="strip-cell"><div class="kicker">INVOICE NO.</div><div class="mono strong">${escapeHtml(invoice.invoiceNumber)}</div></div>
+          <div class="strip-cell mid"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(invoice.issueDate)}</div></div>
+          <div class="strip-cell"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(invoice.dueDate)}</div></div>
         </div>
       </div>`
-    : isCentered
-      ? `<div class="centered-hdr">
-          ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" class="logo" />` : ""}
-          <div class="biz">${escapeHtml(profile?.businessName || "Hisaab Invoice")}</div>
-          <div class="sub-inline">
+    : isLeft
+      ? `<div class="hdr-shell hdr-left-stack">
+          ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" class="${logoClass}" />` : ""}
+          <div class="doc-title" style="text-align:left;margin-bottom:4px">${escapeHtml(docTitle)}</div>
+          <div class="biz">${escapeHtml(bizNameText)}</div>
+          <div class="sub-inline" style="justify-content:flex-start">
             ${tpl.showGstin && profile?.gstin ? `<span class="mono">GSTIN: ${escapeHtml(profile.gstin)}</span>` : ""}
             ${profile?.phone ? `<span>Ph: ${escapeHtml(profile.phone)}</span>` : ""}
           </div>
           ${profile?.address ? `<div class="sub">${escapeHtml(profile.address)}</div>` : ""}
-          <div class="centered-title-wrap"><span class="rule"></span><span class="doc-title">${escapeHtml(docTitle)}</span><span class="rule"></span></div>
-          <div class="centered-strip">
-            <div class="strip-cell"><div class="kicker">INVOICE NO.</div><div class="mono strong">${escapeHtml(invoice.invoiceNumber)}</div></div>
-            <div class="strip-cell mid"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(invoice.issueDate)}</div></div>
-            <div class="strip-cell"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(invoice.dueDate)}</div></div>
+          <div class="meta-strip" style="margin-top:12px">
+            <div class="strip-cell" style="text-align:left;padding-left:10px"><div class="kicker">INVOICE NO.</div><div class="mono strong">${escapeHtml(invoice.invoiceNumber)}</div></div>
+            <div class="strip-cell mid" style="text-align:left;padding-left:10px"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(invoice.issueDate)}</div></div>
+            <div class="strip-cell" style="text-align:left;padding-left:10px"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(invoice.dueDate)}</div></div>
           </div>
         </div>`
-      : `<div class="split-hdr">
+      : `<div class="hdr-shell hdr-split">
           <div class="hdr-left">
-            ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" class="logo" />` : ""}
-            <div class="biz">${escapeHtml(profile?.businessName || "Hisaab Invoice")}</div>
+            ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" class="${logoClass}" />` : ""}
+            <div class="biz">${escapeHtml(bizNameText)}</div>
             ${tpl.showGstin && profile?.gstin ? `<div class="sub mono">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ""}
             ${profile?.address ? `<div class="sub">${escapeHtml(profile.address)}</div>` : ""}
             ${profile?.phone ? `<div class="sub">Ph: ${escapeHtml(profile.phone)}</div>` : ""}
@@ -1167,7 +1285,7 @@ export async function printInvoice(
   </head>
   <body>
     <div class="center">
-      ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" style="max-height:34px;max-width:120px;object-fit:contain;margin-bottom:4px" /><br/>` : ""}
+      ${tpl.showLogo && profile?.logoDataUrl ? `<img src="${profile.logoDataUrl}" style="max-height:34px;max-width:120px;object-fit:contain;margin-bottom:4px;background:transparent" /><br/>` : ""}
       <div class="biz">${escapeHtml(profile?.businessName || "Hisaab Receipt")}</div>
       ${tpl.showGstin && profile?.gstin ? `<div class="muted">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ""}
       <div class="sep"></div>
@@ -1210,56 +1328,57 @@ export async function printInvoice(
         max-width: 190mm;
         margin: 0 auto;
         background: #ffffff;
-        ${isSidebar ? `border-left: 10px solid ${tpl.primaryColor}; padding-left: 18px;` : ""}
+        position: relative;
+        ${hasRibbon ? `border-left: 10px solid ${tpl.primaryColor}; padding-left: 18px;` : ""}
+        ${hasEditorialBorder ? `border: 1.5px solid ${tpl.primaryColor}; border-radius: ${radCard}; padding: 18px;` : ""}
+      }
+      .watermark {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 96px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        color: ${tpl.primaryColor};
+        opacity: 0.045;
+        pointer-events: none;
+        transform: rotate(-18deg);
       }
       .top-bar { height: 5px; background: linear-gradient(90deg, ${tpl.primaryColor} 0%, ${tpl.accentColor} 100%); margin-bottom: 16px; border-radius: 3px; }
-      .banner-hdr {
-        background: ${tpl.primaryColor};
-        border-bottom: 4px solid ${tpl.accentColor};
-        color: #ffffff;
-        padding: 20px 22px;
-        border-radius: 8px;
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 16px;
+      .corner-accent { height: 4px; width: 72px; background: ${tpl.accentColor}; margin-bottom: 12px; border-radius: 2px; }
+      .hdr-shell {
         margin-bottom: 18px;
+        ${isFilled ? `background: ${tpl.primaryColor}; border-bottom: 4px solid ${tpl.accentColor}; color: #ffffff; padding: 20px 22px; border-radius: ${radCard};` : ""}
+        ${isOutlined ? `background: #ffffff; border: 1.5px solid ${tpl.primaryColor}; color: #132238; padding: 18px 20px; border-radius: ${radCard};` : ""}
+        ${isTinted ? `background: ${tpl.surfaceTint}; border: 1px solid ${tpl.primaryColor}30; color: #132238; padding: 18px 20px; border-radius: ${radCard};` : ""}
+        ${isClean ? `background: transparent; padding-bottom: 14px; border-bottom: 1.5px solid ${tpl.primaryColor};` : ""}
       }
-      .split-hdr {
+      .hdr-split {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
         gap: 16px;
-        padding-bottom: 14px;
-        margin-bottom: 16px;
-        border-bottom: 1.5px solid ${tpl.primaryColor}45;
       }
-      .centered-hdr {
-        background: ${tpl.surfaceTint};
-        border: 1px solid ${tpl.primaryColor}30;
-        border-radius: 8px;
-        padding: 18px 20px;
-        text-align: center;
-        margin-bottom: 16px;
-      }
+      .hdr-center { text-align: center; }
+      .hdr-left-stack { text-align: left; }
       .hdr-left { max-width: 60%; }
-      .logo { max-height: 44px; max-width: 150px; object-fit: contain; margin-bottom: 6px; display: inline-block; }
-      .logo-banner { max-height: 44px; max-width: 150px; object-fit: contain; margin-bottom: 6px; background: rgba(255,255,255,0.95); padding: 4px 8px; border-radius: 5px; display: inline-block; }
-      .biz { font-size: 20px; font-weight: 800; color: ${isBanner ? "#ffffff" : tpl.primaryColor}; letter-spacing: -0.02em; line-height: 1.2; }
-      .sub { font-size: 10.5px; color: ${isBanner ? "rgba(255,255,255,0.86)" : "#52627A"}; margin-top: 2px; }
-      .sub-inline { display: flex; justify-content: center; gap: 12px; font-size: 10.5px; color: #52627A; margin-top: 3px; }
-      .doc-title { font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: ${isBanner ? "#ffffff" : tpl.accentColor}; text-align: ${isCentered ? "center" : "right"}; }
-      .meta-card { background: ${tpl.surfaceTint}; border: 1px solid ${tpl.primaryColor}35; border-radius: 8px; padding: 10px 14px; min-width: 190px; }
-      .meta-card-banner { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); border-radius: 8px; padding: 10px 14px; min-width: 190px; }
-      .meta-divider { margin-top: 7px; padding-top: 7px; border-top: 1px solid ${tpl.primaryColor}25; }
-      .meta-divider-banner { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.24); }
+      .logo { max-height: 44px; max-width: 150px; object-fit: contain; margin-bottom: 6px; display: inline-block; background: transparent; }
+      .logo-pill { max-height: 44px; max-width: 150px; object-fit: contain; margin-bottom: 6px; background: rgba(255,255,255,0.95); padding: 4px 8px; border-radius: ${radCard}; display: inline-block; }
+      .biz { font-size: 20px; font-weight: 800; color: ${isFilled ? "#ffffff" : tpl.primaryColor}; letter-spacing: -0.02em; line-height: 1.2; }
+      .sub { font-size: 10.5px; color: ${isFilled ? "rgba(255,255,255,0.86)" : "#52627A"}; margin-top: 2px; }
+      .sub-inline { display: flex; justify-content: center; gap: 12px; font-size: 10.5px; color: ${isFilled ? "rgba(255,255,255,0.86)" : "#52627A"}; margin-top: 3px; }
+      .doc-title { font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: ${isFilled ? "#ffffff" : tpl.accentColor}; text-align: ${isCenter ? "center" : isLeft ? "left" : "right"}; }
+      .meta-card { background: ${isFilled ? "rgba(255,255,255,0.14)" : isOutlined ? "#ffffff" : tpl.surfaceTint}; border: 1px solid ${isFilled ? "rgba(255,255,255,0.28)" : `${tpl.primaryColor}35`}; border-radius: ${radCard}; padding: 10px 14px; min-width: 190px; }
+      .meta-divider { margin-top: 7px; padding-top: 7px; border-top: 1px solid ${isFilled ? "rgba(255,255,255,0.24)" : `${tpl.primaryColor}25`}; }
       .meta-row { display: flex; justify-content: space-between; gap: 14px; font-size: 10.5px; margin-top: 3px; font-variant-numeric: tabular-nums; }
       .centered-title-wrap { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0; }
-      .rule { height: 1px; width: 70px; background: ${tpl.primaryColor}55; }
-      .centered-strip { display: grid; grid-template-columns: repeat(3, 1fr); background: #ffffff; border: 1px solid ${tpl.primaryColor}35; border-radius: 7px; padding: 8px 0; }
+      .rule { height: 1px; width: 70px; background: ${isFilled ? "rgba(255,255,255,0.45)" : `${tpl.primaryColor}55`}; }
+      .meta-strip { display: grid; grid-template-columns: repeat(3, 1fr); background: ${isFilled ? "rgba(255,255,255,0.12)" : "#ffffff"}; border: 1px solid ${isFilled ? "rgba(255,255,255,0.28)" : `${tpl.primaryColor}35`}; border-radius: ${radCard}; padding: 8px 0; }
       .strip-cell { text-align: center; padding: 0 8px; }
-      .strip-cell.mid { border-left: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; }
-      .kicker { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #94a3b8; margin-bottom: 2px; }
+      .strip-cell.mid { border-left: 1px solid ${isFilled ? "rgba(255,255,255,0.25)" : "#cbd5e1"}; border-right: 1px solid ${isFilled ? "rgba(255,255,255,0.25)" : "#cbd5e1"}; }
+      .kicker { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: ${isFilled ? "rgba(255,255,255,0.72)" : "#94a3b8"}; margin-bottom: 2px; }
       .bill-card {
         display: flex;
         justify-content: space-between;
@@ -1267,16 +1386,16 @@ export async function printInvoice(
         gap: 16px;
         background: ${tpl.surfaceTint};
         border: 1px solid ${tpl.primaryColor}28;
-        ${isSidebar ? `border-left: 3px solid ${tpl.primaryColor};` : ""}
-        border-radius: 8px;
+        ${hasRibbon ? `border-left: 3px solid ${tpl.primaryColor};` : ""}
+        border-radius: ${radCard};
         padding: 12px 16px;
         margin-bottom: 16px;
       }
       .bill-label { font-size: 9px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: ${tpl.primaryColor}; margin-bottom: 3px; }
       .bill-name { font-size: 13px; font-weight: 700; color: #0f172a; }
       .supply-right { text-align: right; }
-      .supply-pill { display: inline-block; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: #ffffff; border: 1px solid ${tpl.primaryColor}40; color: ${tpl.primaryColor}; font-size: 9.5px; font-weight: 700; }
-      .table-wrap { border: ${tpl.tableStyle === "minimal" ? "none" : `1px solid ${tpl.tableStyle === "bordered" ? "#cbd5e1" : "#e2e8f0"}`}; border-radius: ${tpl.tableStyle === "minimal" ? "0" : "8px"}; overflow: hidden; margin-bottom: 18px; }
+      .supply-pill { display: inline-block; margin-top: 4px; padding: 2px 9px; border-radius: ${tpl.cornerStyle === "sharp" ? "2px" : "999px"}; background: #ffffff; border: 1px solid ${tpl.primaryColor}40; color: ${tpl.primaryColor}; font-size: 9.5px; font-weight: 700; }
+      .table-wrap { border: ${tpl.tableStyle === "minimal" ? "none" : `1px solid ${tpl.tableStyle === "bordered" ? "#cbd5e1" : "#e2e8f0"}`}; border-radius: ${tpl.tableStyle === "minimal" ? "0" : radCard}; overflow: hidden; margin-bottom: 18px; }
       table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
       thead tr {
         background: ${tpl.tableStyle === "minimal" ? "transparent" : tpl.tableStyle === "bold" ? tpl.primaryColor : tpl.accentColor};
@@ -1298,22 +1417,24 @@ export async function printInvoice(
       .strong { font-weight: 700; }
       .muted { color: #64748b; }
       .footer-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 22px; align-items: start; }
-      .qr-card { display: flex; align-items: center; gap: 12px; border: 1px solid ${tpl.primaryColor}35; background: #f8fafc; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
-      .words-box { border-left: 3px solid ${tpl.primaryColor}; background: ${tpl.surfaceTint}; padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 10.5px; margin-bottom: 10px; }
+      .qr-card { display: flex; align-items: center; gap: 12px; border: 1px solid ${tpl.primaryColor}35; background: #f8fafc; border-radius: ${radCard}; padding: 10px; margin-bottom: 12px; }
+      .words-box { border-left: 3px solid ${tpl.primaryColor}; background: ${tpl.surfaceTint}; padding: 8px 12px; border-radius: 0 ${radCard} ${radCard} 0; font-size: 10.5px; margin-bottom: 10px; }
       .info-block { font-size: 10.5px; color: #475569; white-space: pre-line; margin-top: 10px; }
-      .totals-card { border: 1px solid ${tpl.primaryColor}35; border-radius: 8px; overflow: hidden; font-variant-numeric: tabular-nums; }
-      .totals-body { background: ${tpl.surfaceTint}; padding: 12px 14px; }
+      .totals-card { border: ${tpl.totalsStyle === "minimal" ? "none" : tpl.totalsStyle === "outlined" ? `1.5px solid ${tpl.primaryColor}` : `1px solid ${tpl.primaryColor}35`}; border-radius: ${tpl.totalsStyle === "minimal" ? "0" : radCard}; overflow: hidden; font-variant-numeric: tabular-nums; }
+      .totals-body { background: ${tpl.totalsStyle === "filled" ? tpl.surfaceTint : "transparent"}; padding: ${tpl.totalsStyle === "minimal" ? "6px 0" : "12px 14px"}; }
       .tot-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11.5px; color: #475569; }
       .tot-row:last-child { margin-bottom: 0; }
-      .grand-bar { background: ${tpl.primaryColor}; color: #ffffff; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14px; }
+      .grand-bar { background: ${tpl.totalsStyle === "filled" ? tpl.primaryColor : "transparent"}; color: ${tpl.totalsStyle === "filled" ? "#ffffff" : tpl.primaryColor}; ${tpl.totalsStyle === "filled" ? "" : `border-top: 2px solid ${tpl.primaryColor};`} padding: ${tpl.totalsStyle === "minimal" ? "10px 0 4px" : "11px 14px"}; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14px; }
       .sig-block { margin-top: 22px; text-align: right; }
       .sig-label { display: inline-block; margin-top: 4px; padding: 3px 10px 0; border-top: 1px solid #cbd5e1; font-size: 10px; font-weight: 600; color: #64748b; }
       .footer-note { margin-top: 20px; padding-top: 10px; border-top: 1px dashed ${tpl.primaryColor}40; text-align: center; font-size: 10.5px; color: #64748b; }
     </style>
   </head>
   <body>
+    ${tpl.showWatermark && monogram ? `<div class="watermark">${escapeHtml(monogram)}</div>` : ""}
     <div class="sheet">
-      ${isSplit ? '<div class="top-bar"></div>' : ""}
+      ${hasTopBar ? '<div class="top-bar"></div>' : ""}
+      ${hasCornerAccent ? '<div class="corner-accent"></div>' : ""}
       ${a4HeaderHtml}
       <div class="bill-card">
         <div>
