@@ -104,16 +104,20 @@ export function useNetWorthSummary(): NetWorthSummary {
               tx.walletId,
               (balanceByWallet.get(tx.walletId) || 0) + tx.amount
             );
+            if (tx.date >= cutoffIso && tx.date <= todayIso) {
+              income30d += tx.amount;
+            }
           }
-          if (tx.date >= cutoffIso) income30d += tx.amount;
         } else if (tx.type === "expense") {
           if (activeWalletIds.has(tx.walletId)) {
             balanceByWallet.set(
               tx.walletId,
               (balanceByWallet.get(tx.walletId) || 0) - tx.amount
             );
+            if (tx.date >= cutoffIso && tx.date <= todayIso) {
+              expense30d += tx.amount;
+            }
           }
-          if (tx.date >= cutoffIso) expense30d += tx.amount;
         } else if (tx.type === "transfer") {
           if (activeWalletIds.has(tx.walletId)) {
             balanceByWallet.set(

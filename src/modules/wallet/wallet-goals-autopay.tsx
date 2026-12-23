@@ -251,6 +251,7 @@ export function WalletGoalsAutopay({
         const exists = await db.walletTransactions
           .where("sourceRefId")
           .equals(sourceRefId)
+          .filter((t) => t.deletedAt === null)
           .first();
         if (!exists) {
           await db.walletTransactions.put({

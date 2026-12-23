@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Check, Delete, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 import { gsap } from "gsap";
 import { createSyncMeta, getLocalDb, touchSyncMeta } from "@/lib/dexie";
@@ -16,40 +17,27 @@ interface PaperTapeProps {
 }
 
 export function PaperTape({ onSendAmount }: PaperTapeProps) {
-  const [lines, setLines] = useState<CalcTapeLine[]>([]);
+  const liveTape = useLiveQuery(
+    () => getLocalDb().calcTapes.get(DEFAULT_TAPE_ID),
+    []
+  );
+  const lines: CalcTapeLine[] =
+    liveTape && liveTape.deletedAt === null ? liveTape.lines : [];
+
   const [label, setLabel] = useState("");
   const [expr, setExpr] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
   const [editExpr, setEditExpr] = useState("");
   const tapeScrollRef = useRef<HTMLDivElement | null>(null);
-  const hydratedRef = useRef(false);
-
-  // Load persisted tape from Dexie once on mount
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const existing = await getLocalDb().calcTapes.get(DEFAULT_TAPE_ID);
-        if (mounted && existing && !existing.deletedAt) {
-          setLines(existing.lines);
-        }
-      } finally {
-        hydratedRef.current = true;
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const persistLines = async (nextLines: CalcTapeLine[]) => {
-    if (!hydratedRef.current) return;
     const db = getLocalDb();
     const existing = await db.calcTapes.get(DEFAULT_TAPE_ID);
     if (existing) {
       await db.calcTapes.update(DEFAULT_TAPE_ID, {
         lines: nextLines,
+        deletedAt: null,
         ...touchSyncMeta(),
       });
     } else {
@@ -63,7 +51,6 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
   };
 
   const updateLines = (nextLines: CalcTapeLine[]) => {
-    setLines(nextLines);
     void persistLines(nextLines);
   };
 
@@ -303,14 +290,16 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
               <p className="text-[11px] text-ink-muted line-clamp-1">
                 {amountToIndianWords(grandTotalPaise)}
               </p>
-              <button
-                type="button"
-                onClick={() => onSendAmount(grandTotalPaise, "Calculator Tape Total")}
-                className="shrink-0 min-h-[36px] px-3 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Send className="h-3.5 w-3.5" />
-                Send
-              </button>
+              {grandTotalPaise > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSendAmount(grandTotalPaise, "Calculator Tape Total")}
+                  className="shrink-0 min-h-[36px] px-3 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Send
+                </button>
+              )}
             </div>
           )}
         </div>

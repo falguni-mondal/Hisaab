@@ -191,6 +191,32 @@ export function PersonPassbookSheet({
         eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0;
 
       if (subView === "edit-entry" && editingEntryId) {
+        const existingEntry = await db.debtEntries.get(editingEntryId);
+        const entryPayments = await db.debtPayments
+          .where("debtEntryId")
+          .equals(editingEntryId)
+          .filter((p) => p.deletedAt === null)
+          .toArray();
+        let nextSettled = existingEntry?.settled ?? false;
+        let nextSettledAt = existingEntry?.settledAt ?? null;
+        if (existingEntry) {
+          const candidate: DebtEntry = {
+            ...existingEntry,
+            direction: eDirection,
+            principalAmount: eAmount,
+            interestMode: eInterestMode,
+            interestRate: rate,
+            interestPeriod: eInterestPeriod,
+            startDate: eStartDate,
+            dueDate: eDueDate || null,
+            note: eNote.trim(),
+          };
+          const comp = computeDebtEntry(candidate, entryPayments);
+          nextSettled = comp.remainingPaise <= 0;
+          nextSettledAt = nextSettled
+            ? existingEntry.settledAt || getLocalIsoDate()
+            : null;
+        }
         await db.debtEntries.update(editingEntryId, {
           direction: eDirection,
           principalAmount: eAmount,
@@ -200,6 +226,8 @@ export function PersonPassbookSheet({
           startDate: eStartDate,
           dueDate: eDueDate || null,
           note: eNote.trim(),
+          settled: nextSettled,
+          settledAt: nextSettledAt,
           ...touchSyncMeta(),
         });
         showToast({ message: "Udhaar entry updated", tone: "success" });

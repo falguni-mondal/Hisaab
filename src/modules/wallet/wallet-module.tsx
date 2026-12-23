@@ -137,13 +137,28 @@ export function WalletModule() {
     ? wallets.filter((w) => w.id === effectiveWalletId)
     : wallets;
 
+  const activeWalletIds = useMemo(
+    () => new Set(wallets.map((w) => w.id)),
+    [wallets]
+  );
+
   const scopedTransactions = useMemo(
     () =>
       transactions.filter((tx) => {
-        if (!effectiveWalletId) return true;
+        if (!effectiveWalletId) {
+          if (tx.type === "transfer") {
+            return (
+              activeWalletIds.has(tx.walletId) ||
+              (tx.toWalletId !== null &&
+                tx.toWalletId !== undefined &&
+                activeWalletIds.has(tx.toWalletId))
+            );
+          }
+          return activeWalletIds.has(tx.walletId);
+        }
         return tx.walletId === effectiveWalletId || tx.toWalletId === effectiveWalletId;
       }),
-    [transactions, effectiveWalletId]
+    [transactions, effectiveWalletId, activeWalletIds]
   );
 
   const scopedBalance = scopedWallets.reduce(
@@ -168,9 +183,16 @@ export function WalletModule() {
       } else if (tx.type === "expense") {
         running -= tx.amount;
         exp += tx.amount;
-      } else if (tx.type === "transfer" && effectiveWalletId) {
-        if (tx.walletId === effectiveWalletId) running -= tx.amount;
-        if (tx.toWalletId === effectiveWalletId) running += tx.amount;
+      } else if (tx.type === "transfer") {
+        if (effectiveWalletId) {
+          if (tx.walletId === effectiveWalletId) running -= tx.amount;
+          if (tx.toWalletId === effectiveWalletId) running += tx.amount;
+        } else {
+          if (activeWalletIds.has(tx.walletId)) running -= tx.amount;
+          if (tx.toWalletId && activeWalletIds.has(tx.toWalletId)) {
+            running += tx.amount;
+          }
+        }
       }
 
       const wName = walletMap.get(tx.walletId)?.name ?? "Wallet";
@@ -187,7 +209,7 @@ export function WalletModule() {
       totalIncome: inc,
       totalExpense: exp,
     };
-  }, [scopedTransactions, effectiveWalletId, scopedWallets, walletMap]);
+  }, [scopedTransactions, effectiveWalletId, scopedWallets, walletMap, activeWalletIds]);
 
   const openCreateWallet = () => {
     setEditingWallet(null);

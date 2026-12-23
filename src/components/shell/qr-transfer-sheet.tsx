@@ -285,9 +285,11 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
           }
         } else if (selectedModule === "wallet" && selectedEntityId) {
           const txs: WalletTransaction[] = await db.walletTransactions
-            .where("walletId")
-            .equals(selectedEntityId)
-            .filter((t) => t.deletedAt === null)
+            .filter(
+              (t) =>
+                t.deletedAt === null &&
+                (t.walletId === selectedEntityId || t.toWalletId === selectedEntityId)
+            )
             .toArray();
           txs.sort((a, b) => b.date.localeCompare(a.date));
           const cats = Array.from(

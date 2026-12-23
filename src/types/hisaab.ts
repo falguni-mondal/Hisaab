@@ -190,6 +190,7 @@ export interface Invoice extends SyncableEntity {
   cgstTotal: Paise;
   sgstTotal: Paise;
   igstTotal: Paise;
+  settlementWaiver?: Paise;
   grandTotal: Paise;
   paidAmount: Paise;
   status: InvoiceStatus;

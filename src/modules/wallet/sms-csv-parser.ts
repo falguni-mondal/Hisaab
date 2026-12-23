@@ -140,8 +140,11 @@ export function parseBankSmsBatch(rawText: string): ParsedImportRow[] {
       continue;
     }
 
-    const isCredit = /\b(credited|received|deposited|refund|cashback)\b/i.test(lower);
-    const isDebit = /\b(debited|spent|paid|withdrawn|sent|deducted|purchase|autopay|mandate)\b/i.test(lower);
+    const strongCredit = /\b(credited|refund|cashback|reversed|reversal|deposited)\b/i.test(lower);
+    const strongDebit = /\b(debited|withdrawn|deducted)\b/i.test(lower);
+    const isCredit = strongCredit || /\b(received)\b/i.test(lower);
+    const isDebit =
+      strongDebit || /\b(spent|paid|sent|purchase|autopay|mandate)\b/i.test(lower);
     if (!isCredit && !isDebit) continue;
 
     // Prioritize currency-prefixed amounts, fallback to "debited by 1200.00"
@@ -153,7 +156,14 @@ export function parseBankSmsBatch(rawText: string): ParsedImportRow[] {
     const amount = Math.abs(rupeesToPaise(amtMatch[1]));
     if (amount <= 0) continue;
 
-    const type: "income" | "expense" = isCredit && !isDebit ? "income" : "expense";
+    const type: "income" | "expense" =
+      strongCredit && !strongDebit
+        ? "income"
+        : strongDebit && !strongCredit
+          ? "expense"
+          : isCredit && !isDebit
+            ? "income"
+            : "expense";
     const date = parseFlexibleDate(sms) ?? todayIso();
     const merchant = extractMerchantFromSms(sms);
     const { category, paymentMode } = inferCategoryAndMode(`${merchant} ${sms}`, type);

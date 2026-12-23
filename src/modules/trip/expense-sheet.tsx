@@ -111,25 +111,53 @@ export function ExpenseSheet({
     }
   }, [open, editingExpense, members, trip.kittyEnabled]);
 
+  // Preserve any former (deleted) members still referenced by an expense being edited
+  const effectiveMembers = useMemo(() => {
+    const list: { id: string; name: string }[] = members.map((m) => ({
+      id: m.id,
+      name: m.name,
+    }));
+    if (!editingExpense) return list;
+    const seen = new Set(list.map((m) => m.id));
+    const referencedIds = [
+      ...editingExpense.payers.map((p) => p.memberId),
+      ...editingExpense.shares.map((s) => s.memberId),
+    ];
+    let formerIdx = 0;
+    for (const id of referencedIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        formerIdx += 1;
+        list.push({
+          id,
+          name: formerIdx === 1 ? "Former Member" : `Former Member #${formerIdx}`,
+        });
+      }
+    }
+    return list;
+  }, [members, editingExpense]);
+
   // Compute preview shares in exact integer paise
   const computedShares: TripExpenseShare[] = useMemo(() => {
-    if (totalAmount <= 0 || members.length === 0) return [];
+    if (totalAmount <= 0 || effectiveMembers.length === 0) return [];
 
     if (splitMethod === "equal") {
-      const ids = includedIds.filter((id) => members.some((m) => m.id === id));
+      const ids = includedIds.filter((id) =>
+        effectiveMembers.some((m) => m.id === id)
+      );
       if (ids.length === 0) return [];
       const split = splitPaiseEvenly(totalAmount, ids.length);
       return ids.map((memberId, idx) => ({ memberId, amount: split[idx] }));
     }
 
     if (splitMethod === "exact") {
-      return members
+      return effectiveMembers
         .map((m) => ({ memberId: m.id, amount: exactShares[m.id] ?? 0 }))
         .filter((s) => s.amount > 0);
     }
 
     // percentage or shares -> Largest Remainder Hamilton method (zero 1-paise loss)
-    const active = members
+    const active = effectiveMembers
       .map((m) => ({
         memberId: m.id,
         weight: Math.max(0, Number(weights[m.id] ?? 0)),
@@ -146,7 +174,7 @@ export function ExpenseSheet({
       amount: split[idx],
       weight: a.weight,
     }));
-  }, [totalAmount, members, splitMethod, includedIds, exactShares, weights]);
+  }, [totalAmount, effectiveMembers, splitMethod, includedIds, exactShares, weights]);
 
   const sharesSum = useMemo(
     () => sumPaise(computedShares.map((s) => s.amount)),
@@ -156,15 +184,15 @@ export function ExpenseSheet({
 
   const pctSum = useMemo(() => {
     if (splitMethod !== "percentage") return 100;
-    return members.reduce(
+    return effectiveMembers.reduce(
       (acc, m) => acc + Math.max(0, Number(weights[m.id] ?? 0)),
       0
     );
-  }, [splitMethod, members, weights]);
+  }, [splitMethod, effectiveMembers, weights]);
 
   const multiPayerSum = useMemo(
-    () => sumPaise(members.map((m) => multiPayers[m.id] ?? 0)),
-    [members, multiPayers]
+    () => sumPaise(effectiveMembers.map((m) => multiPayers[m.id] ?? 0)),
+    [effectiveMembers, multiPayers]
   );
   const multiPayerDiff = totalAmount - multiPayerSum;
 
@@ -193,7 +221,7 @@ export function ExpenseSheet({
         ? []
         : payerMode === "single"
           ? [{ memberId: singlePayerId, amount: totalAmount }]
-          : members
+          : effectiveMembers
               .map((m) => ({ memberId: m.id, amount: multiPayers[m.id] ?? 0 }))
               .filter((p) => p.amount > 0);
 
@@ -352,7 +380,7 @@ export function ExpenseSheet({
               onChange={(e) => setSinglePayerId(e.target.value)}
               className="w-full min-h-[42px] rounded-xl bg-surface border border-border px-3 text-sm text-ink"
             >
-              {members.map((m) => (
+              {effectiveMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -360,7 +388,7 @@ export function ExpenseSheet({
             </select>
           ) : (
             <div className="space-y-2">
-              {members.map((m) => (
+              {effectiveMembers.map((m) => (
                 <div
                   key={m.id}
                   className="flex items-center justify-between gap-2"
@@ -399,22 +427,22 @@ export function ExpenseSheet({
                     type="button"
                     onClick={() => {
                       setSplitMethod(method);
-                      if (method === "percentage" && members.length > 0) {
+                      if (method === "percentage" && effectiveMembers.length > 0) {
                         const evenPct =
-                          Math.round((100 / members.length) * 100) / 100;
+                          Math.round((100 / effectiveMembers.length) * 100) / 100;
                         const next: Record<string, number> = {};
-                        members.forEach((m, idx) => {
+                        effectiveMembers.forEach((m, idx) => {
                           next[m.id] =
-                            idx === members.length - 1
+                            idx === effectiveMembers.length - 1
                               ? Math.round(
-                                  (100 - evenPct * (members.length - 1)) * 100
+                                  (100 - evenPct * (effectiveMembers.length - 1)) * 100
                                 ) / 100
                               : evenPct;
                         });
                         setWeights(next);
                       } else if (method === "shares") {
                         const next: Record<string, number> = {};
-                        members.forEach((m) => (next[m.id] = 1));
+                        effectiveMembers.forEach((m) => (next[m.id] = 1));
                         setWeights(next);
                       }
                     }}
@@ -433,7 +461,7 @@ export function ExpenseSheet({
           </div>
 
           <div className="space-y-2">
-            {members.map((m) => {
+            {effectiveMembers.map((m) => {
               const preview = computedShares.find((s) => s.memberId === m.id);
               const isChecked = includedIds.includes(m.id);
 

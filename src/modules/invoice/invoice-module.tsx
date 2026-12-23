@@ -299,48 +299,25 @@ export function InvoiceModule() {
 
     const snapshots = targets.map((inv) => ({
       id: inv.id,
-      prevSubtotal: inv.subtotal,
-      prevCgst: inv.cgstTotal,
-      prevSgst: inv.sgstTotal,
-      prevIgst: inv.igstTotal,
+      prevSettlementWaiver: inv.settlementWaiver ?? 0,
       prevGrandTotal: inv.grandTotal,
       prevStatus: inv.status,
       paid: inv.paidAmount ?? 0,
-      waived: inv.grandTotal - (inv.paidAmount ?? 0),
-      gstEnabled: inv.gstEnabled,
+      waived: Math.max(0, inv.grandTotal - (inv.paidAmount ?? 0)),
     }));
     const totalWaived = snapshots.reduce((s, x) => s + x.waived, 0);
     const db = getLocalDb();
 
-    // Keep GST breakdown mathematically exact to the paise (subtotal + CGST + SGST + IGST === paid)
+    // Record an explicit settlement waiver while preserving line-item subtotal & GST audit trail
     await Promise.all(
-      snapshots.map((item) => {
-        if (!item.gstEnabled) {
-          return db.invoices.update(item.id, {
-            subtotal: item.paid,
-            cgstTotal: 0,
-            sgstTotal: 0,
-            igstTotal: 0,
-            grandTotal: item.paid,
-            status: "paid",
-            ...touchSyncMeta(),
-          });
-        }
-        const ratio = item.prevGrandTotal > 0 ? item.paid / item.prevGrandTotal : 0;
-        const newCgst = Math.round(item.prevCgst * ratio);
-        const newSgst = Math.round(item.prevSgst * ratio);
-        const newIgst = Math.round(item.prevIgst * ratio);
-        const newSubtotal = Math.max(0, item.paid - newCgst - newSgst - newIgst);
-        return db.invoices.update(item.id, {
-          subtotal: newSubtotal,
-          cgstTotal: newCgst,
-          sgstTotal: newSgst,
-          igstTotal: newIgst,
+      snapshots.map((item) =>
+        db.invoices.update(item.id, {
+          settlementWaiver: item.prevSettlementWaiver + item.waived,
           grandTotal: item.paid,
           status: "paid",
           ...touchSyncMeta(),
-        });
-      })
+        })
+      )
     );
 
     showToast({
@@ -349,10 +326,7 @@ export function InvoiceModule() {
         await Promise.all(
           snapshots.map((item) =>
             db.invoices.update(item.id, {
-              subtotal: item.prevSubtotal,
-              cgstTotal: item.prevCgst,
-              sgstTotal: item.prevSgst,
-              igstTotal: item.prevIgst,
+              settlementWaiver: item.prevSettlementWaiver,
               grandTotal: item.prevGrandTotal,
               status: item.prevStatus,
               ...touchSyncMeta(),
@@ -703,11 +677,15 @@ export function InvoiceModule() {
     const validItems = items.filter((i) => i.name.trim().length > 0);
     if (!clientName.trim() || validItems.length === 0) return;
 
+    const existingInvoice = editingInvoiceId
+      ? invoices.find((inv) => inv.id === editingInvoiceId) ?? null
+      : null;
     const totals = computeInvoiceTotals(
       validItems,
       gstEnabled,
       profile?.stateCode ?? "19",
-      clientState
+      clientState,
+      existingInvoice?.settlementWaiver ?? 0
     );
 
     const db = getLocalDb();
@@ -751,6 +729,19 @@ export function InvoiceModule() {
     }
 
     if (editingInvoiceId) {
+      const nextPaid = Math.min(
+        existingInvoice?.paidAmount ?? 0,
+        totals.grandTotal
+      );
+      const nextStatus: InvoiceStatus =
+        totals.grandTotal > 0 && nextPaid >= totals.grandTotal
+          ? "paid"
+          : nextPaid > 0
+            ? "partial"
+            : existingInvoice?.status === "draft"
+              ? "draft"
+              : "sent";
+
       await db.invoices.update(editingInvoiceId, {
         invoiceNumber: invNumber.trim() || "INV-001",
         issueDate,
@@ -770,7 +761,10 @@ export function InvoiceModule() {
         cgstTotal: totals.cgstTotal,
         sgstTotal: totals.sgstTotal,
         igstTotal: totals.igstTotal,
+        settlementWaiver: totals.settlementWaiver,
         grandTotal: totals.grandTotal,
+        paidAmount: nextPaid,
+        status: nextStatus,
         notes: notes.trim(),
         templateId: selectedTemplateId,
         styleSnapshot: { ...draftStyle },
@@ -2575,7 +2569,11 @@ export function InvoiceModule() {
           )}
 
           {/* TAB 3: LIVE WYSIWYG PREVIEW */}
-          {editorTab === "preview" && (
+          {editorTab === "preview" && (() => {
+            const editingInv = editingInvoiceId
+              ? invoices.find((inv) => inv.id === editingInvoiceId) ?? null
+              : null;
+            return (
             <InvoicePreview
               invoice={{
                 invoiceNumber: invNumber,
@@ -2592,12 +2590,16 @@ export function InvoiceModule() {
                 gstEnabled,
                 items,
                 notes,
+                paidAmount: editingInv?.paidAmount,
+                status: editingInv?.status,
+                settlementWaiver: editingInv?.settlementWaiver,
               }}
               profile={profile}
               style={draftStyle}
               locale={locale}
             />
-          )}
+            );
+          })()}
 
           <button
             type="submit"

@@ -31,6 +31,7 @@ interface InvoicePreviewProps {
   > & {
     paidAmount?: Paise;
     status?: Invoice["status"];
+    settlementWaiver?: Paise;
   };
   profile: BusinessProfile | null;
   style: InvoiceTemplateStyle;
@@ -63,13 +64,15 @@ export function InvoicePreview({
         invoice.items,
         invoice.gstEnabled,
         profile?.stateCode || "19",
-        invoice.clientSnapshot.stateCode || profile?.stateCode || "19"
+        invoice.clientSnapshot.stateCode || profile?.stateCode || "19",
+        invoice.settlementWaiver ?? 0
       ),
     [
       invoice.items,
       invoice.gstEnabled,
       profile?.stateCode,
       invoice.clientSnapshot.stateCode,
+      invoice.settlementWaiver,
     ]
   );
 
@@ -912,6 +915,14 @@ export function InvoicePreview({
                       </span>
                     </div>
                   )}
+                  {totals.settlementWaiver > 0 && (
+                    <div className="flex items-center justify-between gap-3 text-amber-700">
+                      <span>Settlement Waiver</span>
+                      <span className="font-mono font-semibold whitespace-nowrap">
+                        - {fmt(totals.settlementWaiver)}
+                      </span>
+                    </div>
+                  )}
                   {paidAmount > 0 && (
                     <div className="flex items-center justify-between gap-3 text-emerald-700 pt-1 border-t border-slate-200">
                       <span>Amount Paid</span>
@@ -995,6 +1006,14 @@ export function InvoicePreview({
                         <span>IGST</span>
                         <span className="font-mono font-medium text-slate-800 whitespace-nowrap">
                           {fmt(totals.igstTotal)}
+                        </span>
+                      </div>
+                    )}
+                    {totals.settlementWaiver > 0 && (
+                      <div className="flex items-center justify-between gap-3 text-amber-700">
+                        <span>Settlement Waiver</span>
+                        <span className="font-mono font-semibold whitespace-nowrap">
+                          - {fmt(totals.settlementWaiver)}
                         </span>
                       </div>
                     )}

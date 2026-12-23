@@ -170,6 +170,8 @@ export function DebtModule() {
     const snapshots = targets.map((d) => ({
       id: d.entry.id,
       prevPrincipal: d.entry.principalAmount,
+      prevInterestMode: d.entry.interestMode,
+      prevInterestRate: d.entry.interestRate,
       prevSettled: d.entry.settled,
       prevSettledAt: d.entry.settledAt,
       paidPaise: d.paidPaise,
@@ -183,6 +185,8 @@ export function DebtModule() {
       snapshots.map((item) =>
         db.debtEntries.update(item.id, {
           principalAmount: item.paidPaise,
+          interestMode: "none",
+          interestRate: 0,
           settled: true,
           settledAt: today,
           ...touchSyncMeta(),
@@ -197,6 +201,8 @@ export function DebtModule() {
           snapshots.map((item) =>
             db.debtEntries.update(item.id, {
               principalAmount: item.prevPrincipal,
+              interestMode: item.prevInterestMode,
+              interestRate: item.prevInterestRate,
               settled: item.prevSettled,
               settledAt: item.prevSettledAt,
               ...touchSyncMeta(),
@@ -370,6 +376,29 @@ export function DebtModule() {
     const rate =
       eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0;
     if (editingEntry) {
+      const entryPayments = await db.debtPayments
+        .where("debtEntryId")
+        .equals(editingEntry.id)
+        .filter((p) => p.deletedAt === null)
+        .toArray();
+      const candidate: DebtEntry = {
+        ...editingEntry,
+        contactId: eContactId,
+        direction: eDirection,
+        principalAmount: eAmount,
+        interestMode: eInterestMode,
+        interestRate: rate,
+        interestPeriod: eInterestPeriod,
+        startDate: eStartDate,
+        dueDate: eDueDate || null,
+        note: eNote.trim(),
+      };
+      const comp = computeDebtEntry(candidate, entryPayments);
+      const nextSettled = comp.remainingPaise <= 0;
+      const nextSettledAt = nextSettled
+        ? editingEntry.settledAt || getLocalIsoDate()
+        : null;
+
       await db.debtEntries.update(editingEntry.id, {
         contactId: eContactId,
         direction: eDirection,
@@ -380,6 +409,8 @@ export function DebtModule() {
         startDate: eStartDate,
         dueDate: eDueDate || null,
         note: eNote.trim(),
+        settled: nextSettled,
+        settledAt: nextSettledAt,
         ...touchSyncMeta(),
       });
     } else {

@@ -617,7 +617,9 @@ export async function buildQrDeltaPackage(scope: QrShareScope): Promise<QrDeltaP
         throw new Error("Selected Wallet was not found.");
       }
 
-      const allTx = await db.walletTransactions.where("walletId").equals(wallet.id).toArray();
+      const allTx = await db.walletTransactions
+        .filter((tx) => tx.walletId === wallet.id || tx.toWalletId === wallet.id)
+        .toArray();
       let filteredTx = filterByDateOrSelection(
         allTx,
         scope.rowFilter,
