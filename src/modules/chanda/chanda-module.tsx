@@ -268,6 +268,7 @@ export function ChandaModule() {
   const [bookShowDate, setBookShowDate] = useState(true);
   const [bookEnableMembership, setBookEnableMembership] = useState(true);
   const [bookEnableExpenses, setBookEnableExpenses] = useState(true);
+  const [bookError, setBookError] = useState<string | null>(null);
 
   // Entry Form State (adapts dynamically per bookType via bookMeta.fields)
   const [eName, setEName] = useState("");
@@ -284,6 +285,7 @@ export function ChandaModule() {
   const [eUnitPrice, setEUnitPrice] = useState<Paise>(0);
   const [eVendor, setEVendor] = useState("");
   const [ePurchased, setEPurchased] = useState(false);
+  const [entryError, setEntryError] = useState<string | null>(null);
 
   const safeAllEntries = allBookEntries ?? [];
   const safeEntries = useMemo(
@@ -686,7 +688,11 @@ export function ChandaModule() {
   const handleSaveBook = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = bookTitle.trim();
-    if (!title) return;
+    if (!title) {
+      setBookError("Enter a book title before saving.");
+      return;
+    }
+    setBookError(null);
     const db = getLocalDb();
     const allowOptionalFlags = bookType === "custom";
     const resolvedMembership = allowOptionalFlags
@@ -773,6 +779,7 @@ export function ChandaModule() {
     setEUnitPrice(0);
     setEVendor("");
     setEPurchased(false);
+    setEntryError(null);
     setEntrySheetOpen(true);
   };
 
@@ -792,12 +799,18 @@ export function ChandaModule() {
     setEUnitPrice(entry.unitPrice ?? 0);
     setEVendor(entry.vendorName ?? "");
     setEPurchased(Boolean(entry.purchased));
+    setEntryError(null);
     setEntrySheetOpen(true);
   };
 
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeBook || !eName.trim()) return;
+    if (!activeBook) return;
+    if (!eName.trim()) {
+      setEntryError(`Enter a ${bookMeta.entryLabel.toLowerCase()} name.`);
+      return;
+    }
+    setEntryError(null);
     const db = getLocalDb();
     const fields = BOOK_TYPE_CONFIG[activeBook.bookType].fields;
     const actor = fields.showCollector
@@ -933,6 +946,13 @@ export function ChandaModule() {
       } else {
         await exportChandaPdf(bookForYear, safeEntries, locale);
       }
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : `Failed to export ${kind.toUpperCase()} file.`,
+      });
     } finally {
       setExporting(null);
     }
@@ -1820,6 +1840,10 @@ export function ChandaModule() {
             </div>
           </div>
 
+          {bookError && (
+            <p className="text-xs font-medium text-expense">{bookError}</p>
+          )}
+
           <div className="flex items-center justify-between gap-2 pt-2">
             {editingBook ? (
               <button
@@ -2105,6 +2129,9 @@ export function ChandaModule() {
             );
           })()}
 
+          {entryError && (
+            <p className="text-xs font-medium text-expense">{entryError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold cursor-pointer"
@@ -2158,10 +2185,15 @@ export function ChandaModule() {
             ))}
           </div>
 
+          {collectPaise <= 0 && (
+            <p className="text-xs text-ink-muted">
+              Enter an amount greater than ₹0 to confirm collection.
+            </p>
+          )}
           <button
             type="submit"
             disabled={collectPaise <= 0}
-            className="w-full min-h-[46px] rounded-xl bg-income text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[46px] rounded-xl bg-income text-white text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Confirm Collection
           </button>

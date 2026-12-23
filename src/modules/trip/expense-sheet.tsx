@@ -196,15 +196,38 @@ export function ExpenseSheet({
   );
   const multiPayerDiff = totalAmount - multiPayerSum;
 
-  const canSave =
-    title.trim().length > 0 &&
-    totalAmount > 0 &&
-    computedShares.length > 0 &&
-    sharesSum === totalAmount &&
-    (splitMethod !== "percentage" || Math.abs(pctSum - 100) < 0.01) &&
-    (payerMode === "kitty" ||
-      (payerMode === "single" && Boolean(singlePayerId)) ||
-      (payerMode === "multi" && multiPayerDiff === 0));
+  const saveDisabledReason = useMemo(() => {
+    if (title.trim().length === 0) return "Enter an expense title above.";
+    if (totalAmount <= 0) return "Enter a total amount greater than ₹0.";
+    if (payerMode === "single" && !singlePayerId) {
+      return "Select who paid for this expense.";
+    }
+    if (payerMode === "multi" && multiPayerDiff !== 0) {
+      return "Multi-payer amounts must add up to the total amount.";
+    }
+    if (computedShares.length === 0) {
+      return "Select at least 1 traveler to split with.";
+    }
+    if (splitMethod === "percentage" && Math.abs(pctSum - 100) >= 0.01) {
+      return "Split percentages must add up to 100%.";
+    }
+    if (sharesSum !== totalAmount) {
+      return "Split amounts must add up to the total amount.";
+    }
+    return null;
+  }, [
+    title,
+    totalAmount,
+    payerMode,
+    singlePayerId,
+    multiPayerDiff,
+    computedShares.length,
+    splitMethod,
+    pctSum,
+    sharesSum,
+  ]);
+
+  const canSave = saveDisabledReason === null;
 
   const toggleIncluded = (id: string) => {
     setIncludedIds((prev) =>
@@ -551,10 +574,14 @@ export function ExpenseSheet({
           />
         </label>
 
+        {saveDisabledReason && (
+          <p className="text-xs text-ink-muted">{saveDisabledReason}</p>
+        )}
+
         <button
           type="submit"
           disabled={!canSave}
-          className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+          className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {editingExpense ? "Update Expense" : "Save Expense"}
         </button>

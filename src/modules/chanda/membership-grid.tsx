@@ -85,6 +85,7 @@ export function MembershipGrid({
   const [mPhone, setMPhone] = useState("");
   const [mFee, setMFee] = useState<Paise>(book.defaultFee || 0);
   const [mActive, setMActive] = useState(true);
+  const [memberError, setMemberError] = useState<string | null>(null);
 
   // Payment Cell Edit Sheet
   const [cellTarget, setCellTarget] = useState<{
@@ -273,13 +274,18 @@ export function MembershipGrid({
     setMPhone(member.phone);
     setMFee(member.monthlyFee);
     setMActive(member.active);
+    setMemberError(null);
     setMemberSheetOpen(true);
   };
 
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = mName.trim();
-    if (!name) return;
+    if (!name) {
+      setMemberError("Enter a member name.");
+      return;
+    }
+    setMemberError(null);
     const db = getLocalDb();
 
     if (editingMember) {
@@ -359,12 +365,16 @@ export function MembershipGrid({
       });
     }
 
-    if (toAdd.length === 0) return;
+    if (toAdd.length === 0) {
+      showToast({ message: "All ledger names are already in the Membership Directory." });
+      return;
+    }
     await getLocalDb().chandaMembers.bulkAdd(toAdd);
     await onLogAudit(
       "add_entry",
       `Imported ${toAdd.length} member(s) from ledger into Membership Directory`
     );
+    showToast({ message: `Imported ${toAdd.length} member(s) from ledger`, tone: "success" });
   };
 
   /**
@@ -471,7 +481,10 @@ export function MembershipGrid({
       }
     }
 
-    if (totalDue <= 0) return;
+    if (totalDue <= 0) {
+      showToast({ message: `${member.name} has no unpaid dues for ${year}.` });
+      return;
+    }
     const url = buildMembershipReminderUrl({
       book,
       member,
@@ -843,7 +856,10 @@ export function MembershipGrid({
               type="text"
               required
               value={mName}
-              onChange={(e) => setMName(e.target.value)}
+              onChange={(e) => {
+                setMName(e.target.value);
+                if (memberError) setMemberError(null);
+              }}
               placeholder="e.g. Anirban Ghosh"
               className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
             />
@@ -886,6 +902,10 @@ export function MembershipGrid({
               Active member (included in compliance rate)
             </span>
           </label>
+
+          {memberError && (
+            <p className="text-xs font-medium text-expense">{memberError}</p>
+          )}
 
           <div className="flex items-center justify-between gap-2 pt-2">
             {editingMember ? (

@@ -722,10 +722,18 @@ export function BookExpensesPanel({
             </label>
           </div>
 
+          {(!fName.trim() || fAmount <= 0) && (
+            <p className="text-xs text-ink-muted">
+              {!fName.trim()
+                ? "Enter an expense name above to save."
+                : "Enter an amount greater than ₹0 to save."}
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={!fName.trim() || fAmount <= 0}
-            className="w-full min-h-[46px] rounded-2xl bg-accent text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40"
+            className="w-full min-h-[46px] rounded-2xl bg-accent text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {editing ? "Update Expense" : "Save Expense"}
           </button>

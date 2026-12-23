@@ -209,6 +209,7 @@ export function BookBulkImportSheet({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [importing, setImporting] = useState(false);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const existingNameSet = useMemo(
@@ -219,6 +220,7 @@ export function BookBulkImportSheet({
   const handleParse = (text: string) => {
     setRawText(text);
     setDoneMsg(null);
+    setImportError(null);
     const parsed = parseBookImportText(text, book.defaultFee);
     setRows(parsed);
 
@@ -269,6 +271,7 @@ export function BookBulkImportSheet({
     if (toInsert.length === 0) return;
 
     setImporting(true);
+    setImportError(null);
     try {
       const db = getLocalDb();
       let maxSerial = existingEntries.reduce(
@@ -317,6 +320,10 @@ export function BookBulkImportSheet({
         setDoneMsg(null);
         onClose();
       }, 850);
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : "Failed to import entries."
+      );
     } finally {
       setImporting(false);
     }
@@ -427,17 +434,31 @@ export function BookBulkImportSheet({
           </div>
         )}
 
+        {importError && (
+          <div className="rounded-xl bg-expense/12 text-expense px-3 py-2 text-xs font-semibold">
+            {importError}
+          </div>
+        )}
+
         {doneMsg && (
           <div className="rounded-xl bg-income/12 text-income px-3 py-2 text-xs font-semibold">
             {doneMsg}
           </div>
         )}
 
+        {!importing && selectedIds.size === 0 && (
+          <p className="text-xs text-ink-muted">
+            {rows.length === 0
+              ? "Paste CSV/text or upload a file above to preview entries."
+              : "Select at least 1 row above to import."}
+          </p>
+        )}
+
         <button
           type="button"
           disabled={importing || selectedIds.size === 0}
           onClick={() => void handleImport()}
-          className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer disabled:opacity-40"
+          className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {importing
             ? "Importing..."

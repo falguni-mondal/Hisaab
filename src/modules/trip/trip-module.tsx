@@ -129,12 +129,14 @@ export function TripModule() {
   const [tStart, setTStart] = useState(() => getLocalIsoDate());
   const [tEnd, setTEnd] = useState(() => getLocalIsoDate());
   const [tKitty, setTKitty] = useState(true);
+  const [tripError, setTripError] = useState<string | null>(null);
 
   // Member Form
   const [editingMember, setEditingMember] = useState<TripMember | null>(null);
   const [mName, setMName] = useState("");
   const [mPhone, setMPhone] = useState("");
   const [mUpi, setMUpi] = useState("");
+  const [memberError, setMemberError] = useState<string | null>(null);
 
   // Kitty Deposit Form
   const [editingDeposit, setEditingDeposit] = useState<TripKittyDeposit | null>(null);
@@ -185,7 +187,11 @@ export function TripModule() {
   const handleSaveTrip = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = tTitle.trim();
-    if (!title) return;
+    if (!title) {
+      setTripError("Enter a trip name.");
+      return;
+    }
+    setTripError(null);
     const db = getLocalDb();
 
     if (editingTrip) {
@@ -241,11 +247,17 @@ export function TripModule() {
     setMName("");
     setMPhone("");
     setMUpi("");
+    setMemberError(null);
   };
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTrip || !mName.trim()) return;
+    if (!activeTrip) return;
+    if (!mName.trim()) {
+      setMemberError("Enter a traveler name.");
+      return;
+    }
+    setMemberError(null);
     const db = getLocalDb();
     if (editingMember) {
       await db.tripMembers.update(editingMember.id, {
@@ -345,6 +357,11 @@ export function TripModule() {
         expenses: safeExpenses,
         analytics,
         locale,
+      });
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error ? err.message : "Failed to export Trip PDF.",
       });
     } finally {
       setExportingPdf(false);
@@ -909,7 +926,10 @@ export function TripModule() {
               type="text"
               required
               value={tTitle}
-              onChange={(e) => setTTitle(e.target.value)}
+              onChange={(e) => {
+                setTTitle(e.target.value);
+                if (tripError) setTripError(null);
+              }}
               placeholder="e.g. Darjeeling Road Trip 2026"
               className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
             />
@@ -951,6 +971,10 @@ export function TripModule() {
               Enable Trip Advance Pool (Kitty Mode)
             </span>
           </label>
+
+          {tripError && (
+            <p className="text-xs font-medium text-expense">{tripError}</p>
+          )}
 
           <div className="flex items-center justify-between gap-2 pt-2">
             {editingTrip ? (
@@ -995,7 +1019,10 @@ export function TripModule() {
                 type="text"
                 required
                 value={mName}
-                onChange={(e) => setMName(e.target.value)}
+                onChange={(e) => {
+                  setMName(e.target.value);
+                  if (memberError) setMemberError(null);
+                }}
                 placeholder="Traveler name *"
                 className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3.5 text-sm text-ink"
               />
@@ -1016,6 +1043,9 @@ export function TripModule() {
                   className="w-full min-h-[42px] rounded-xl bg-canvas border border-border px-3 font-mono text-xs text-ink"
                 />
               </div>
+              {memberError && (
+                <p className="text-xs font-medium text-expense">{memberError}</p>
+              )}
               <div className="flex items-center gap-2">
                 {editingMember && (
                   <button
@@ -1126,6 +1156,13 @@ export function TripModule() {
                 />
               </div>
 
+              {(safeMembers.length === 0 || kAmount <= 0) && (
+                <p className="text-xs text-ink-muted">
+                  {safeMembers.length === 0
+                    ? "Add at least 1 trip member first."
+                    : "Enter a deposit amount greater than ₹0."}
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 {editingDeposit && (
                   <button
@@ -1139,7 +1176,7 @@ export function TripModule() {
                 <button
                   type="submit"
                   disabled={kAmount <= 0 || safeMembers.length === 0}
-                  className="flex-1 min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="flex-1 min-h-[44px] rounded-xl bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {editingDeposit ? "Update Kitty Deposit" : "Add Kitty Deposit"}
                 </button>

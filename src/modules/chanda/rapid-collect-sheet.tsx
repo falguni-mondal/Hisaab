@@ -342,10 +342,11 @@ export function RapidCollectSheet({
                           <button
                             type="button"
                             disabled={saving || partialPaise <= 0}
+                            title={partialPaise <= 0 ? "Enter an amount greater than ₹0" : undefined}
                             onClick={() =>
                               void handleCollectExisting(entry, partialPaise)
                             }
-                            className="min-h-[44px] px-4 rounded-xl bg-income text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            className="min-h-[44px] px-4 rounded-xl bg-income text-white text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             Save
                           </button>
@@ -413,10 +414,18 @@ export function RapidCollectSheet({
               />
             </label>
 
+            {!saving && (!walkName.trim() || walkAmount <= 0) && (
+              <p className="text-xs text-ink-muted">
+                {!walkName.trim()
+                  ? `Enter a ${meta.entryLabel.toLowerCase()} name above to save.`
+                  : "Enter an amount greater than ₹0 to save."}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={saving || !walkName.trim() || walkAmount <= 0}
-              className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
+              className="w-full min-h-[46px] rounded-xl bg-accent text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Zap className="h-4 w-4" />
               Save & Ready for Next House
