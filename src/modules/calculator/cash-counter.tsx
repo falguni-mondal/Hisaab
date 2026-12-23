@@ -27,6 +27,7 @@ interface CashCounterProps {
 export function CashCounter({ onSendAmount }: CashCounterProps) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const setCount = (key: string, next: number) => {
     const safe = Math.max(0, Math.min(99_999, Math.trunc(next || 0)));
@@ -58,9 +59,14 @@ export function CashCounter({ onSendAmount }: CashCounterProps) {
       amountToIndianWords(totalPaise),
     ].join("\n");
 
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyError(null);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopyError("Clipboard permission denied.");
+    }
   };
 
   return (
@@ -90,8 +96,9 @@ export function CashCounter({ onSendAmount }: CashCounterProps) {
             <button
               type="button"
               disabled={totalPaise === 0}
+              title={totalPaise === 0 ? "Enter at least 1 note or coin count first" : "Copy cash tally"}
               onClick={() => void copySummary()}
-              className="min-h-[40px] px-3 rounded-xl border border-border bg-canvas text-xs font-medium text-ink flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="min-h-[40px] px-3 rounded-xl border border-border bg-canvas text-xs font-medium text-ink flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-income" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied" : "Copy"}
@@ -99,15 +106,23 @@ export function CashCounter({ onSendAmount }: CashCounterProps) {
             <button
               type="button"
               disabled={totalPaise === 0}
+              title={totalPaise === 0 ? "Enter at least 1 note or coin count first" : "Send total to Wallet"}
               onClick={() => onSendAmount(totalPaise, "Cash Denomination Tally")}
-              className="min-h-[40px] px-3.5 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              className="min-h-[40px] px-3.5 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               Send
             </button>
           </div>
         </div>
-        <p className="text-xs text-ink-muted">{amountToIndianWords(totalPaise)}</p>
+        <p className="text-xs text-ink-muted">
+          {totalPaise === 0
+            ? "Enter note or coin counts below to copy or send the tally."
+            : amountToIndianWords(totalPaise)}
+        </p>
+        {copyError && (
+          <p className="text-xs font-medium text-expense">{copyError}</p>
+        )}
       </div>
 
       {/* Denomination Grid */}

@@ -35,12 +35,14 @@ export function WalletAnalytics({
   // Budget form state
   const [budgetCat, setBudgetCat] = useState<string>("Food");
   const [budgetLimit, setBudgetLimit] = useState<Paise>(0);
+  const [budgetError, setBudgetError] = useState<string | null>(null);
 
   // Recurring rule form state
   const [recTitle, setRecTitle] = useState("");
   const [recAmount, setRecAmount] = useState<Paise>(0);
   const [recDay, setRecDay] = useState("5");
   const [recCat, setRecCat] = useState<string>("Subscriptions");
+  const [recError, setRecError] = useState<string | null>(null);
 
   const now = new Date();
   const currentMonthKey = getLocalMonthKey(now); // YYYY-MM (local)
@@ -97,7 +99,11 @@ export function WalletAnalytics({
   }
 
   const handleSaveBudget = async () => {
-    if (budgetLimit <= 0) return;
+    if (budgetLimit <= 0) {
+      setBudgetError("Enter a monthly limit greater than ₹0.");
+      return;
+    }
+    setBudgetError(null);
     const db = getLocalDb();
     const existing = activeBudgets.find((b) => b.category === budgetCat);
     if (existing) {
@@ -117,7 +123,19 @@ export function WalletAnalytics({
   };
 
   const handleAddRecurring = async () => {
-    if (!recTitle.trim() || recAmount <= 0 || !wallets[0]) return;
+    if (!wallets[0]) {
+      setRecError("Create a wallet first before adding a recurring reminder.");
+      return;
+    }
+    if (!recTitle.trim()) {
+      setRecError("Enter a reminder title (e.g., Broadband).");
+      return;
+    }
+    if (recAmount <= 0) {
+      setRecError("Enter an amount greater than ₹0.");
+      return;
+    }
+    setRecError(null);
     await getLocalDb().recurringRules.put({
       ...createSyncMeta(),
       walletId: wallets[0].id,
@@ -230,7 +248,10 @@ export function WalletAnalytics({
           </select>
           <MoneyInput
             valuePaise={budgetLimit}
-            onChangePaise={setBudgetLimit}
+            onChangePaise={(v) => {
+              setBudgetLimit(v);
+              if (budgetError) setBudgetError(null);
+            }}
             placeholder="Monthly limit"
           />
           <button
@@ -241,6 +262,9 @@ export function WalletAnalytics({
             <Plus className="h-4 w-4" /> Set Budget
           </button>
         </div>
+        {budgetError && (
+          <p className="text-xs font-medium text-expense">{budgetError}</p>
+        )}
 
         {activeBudgets.length === 0 ? (
           <p className="text-xs text-ink-muted">No category budgets set for this month yet.</p>
@@ -293,11 +317,21 @@ export function WalletAnalytics({
           <input
             type="text"
             value={recTitle}
-            onChange={(e) => setRecTitle(e.target.value)}
+            onChange={(e) => {
+              setRecTitle(e.target.value);
+              if (recError) setRecError(null);
+            }}
             placeholder="Title (e.g., Broadband)"
             className="min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-xs text-ink"
           />
-          <MoneyInput valuePaise={recAmount} onChangePaise={setRecAmount} placeholder="Amount" />
+          <MoneyInput
+            valuePaise={recAmount}
+            onChangePaise={(v) => {
+              setRecAmount(v);
+              if (recError) setRecError(null);
+            }}
+            placeholder="Amount"
+          />
           <div className="flex gap-1.5">
             <select
               value={recCat}
@@ -328,6 +362,9 @@ export function WalletAnalytics({
             Add Reminder
           </button>
         </div>
+        {recError && (
+          <p className="text-xs font-medium text-expense">{recError}</p>
+        )}
 
         {recurringRules.length > 0 && (
           <div className="divide-y divide-border/60">

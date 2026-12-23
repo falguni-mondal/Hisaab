@@ -334,11 +334,21 @@ export function SmartImportSheet({
           </div>
         )}
 
+        {!importing && (selectedIds.size === 0 || !effectiveWalletId) && (
+          <p className="text-xs text-ink-muted">
+            {!effectiveWalletId
+              ? "Select a destination wallet above to import."
+              : parsedRows.length === 0
+                ? "Paste bank/UPI SMS text or upload a CSV above to detect transactions."
+                : "Select at least 1 detected transaction above to import."}
+          </p>
+        )}
+
         <button
           type="button"
           disabled={importing || selectedIds.size === 0 || !effectiveWalletId}
           onClick={() => void handleImport()}
-          className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer disabled:opacity-40"
+          className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {importing
             ? "Importing..."

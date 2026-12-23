@@ -26,9 +26,11 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
 
   const [label, setLabel] = useState("");
   const [expr, setExpr] = useState("");
+  const [exprError, setExprError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
   const [editExpr, setEditExpr] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const tapeScrollRef = useRef<HTMLDivElement | null>(null);
 
   const persistLines = async (nextLines: CalcTapeLine[]) => {
@@ -68,8 +70,16 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
   };
 
   const handleAddLine = () => {
+    if (!expr.trim()) {
+      setExprError("Enter a number or expression first.");
+      return;
+    }
     const result = evaluateExpressionToPaise(expr);
-    if (result === null) return;
+    if (result === null) {
+      setExprError("Invalid expression — check operators, decimals, or parentheses.");
+      return;
+    }
+    setExprError(null);
 
     const nextLine: CalcTapeLine = {
       id: crypto.randomUUID(),
@@ -94,11 +104,16 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
     setEditingId(line.id);
     setEditLabel(line.label);
     setEditExpr(line.expression);
+    setEditError(null);
   };
 
   const commitEdit = (id: string) => {
     const result = evaluateExpressionToPaise(editExpr);
-    if (result === null) return;
+    if (result === null) {
+      setEditError("Invalid expression — check operators or parentheses.");
+      return;
+    }
+    setEditError(null);
 
     const next = lines.map((line) =>
       line.id === id
@@ -123,10 +138,12 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
     animateKey(e.currentTarget);
     if (key === "AC") {
       setExpr("");
+      setExprError(null);
       return;
     }
     if (key === "DEL") {
       setExpr((prev) => prev.slice(0, -1));
+      setExprError(null);
       return;
     }
     if (key === "=") {
@@ -134,6 +151,7 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
       return;
     }
     setExpr((prev) => prev + key);
+    if (exprError) setExprError(null);
   };
 
   const keypad = [
@@ -206,7 +224,10 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
                           type="text"
                           inputMode="decimal"
                           value={editExpr}
-                          onChange={(e) => setEditExpr(e.target.value)}
+                          onChange={(e) => {
+                            setEditExpr(e.target.value);
+                            if (editError) setEditError(null);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") commitEdit(line.id);
                           }}
@@ -214,10 +235,16 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
                           className="min-h-[40px] rounded-lg bg-canvas border border-border px-2.5 font-mono text-xs text-ink"
                         />
                       </div>
+                      {editError && (
+                        <p className="text-[11px] font-medium text-expense">{editError}</p>
+                      )}
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => setEditingId(null)}
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditError(null);
+                          }}
                           className="min-h-[36px] px-3 rounded-lg text-xs text-ink-muted cursor-pointer"
                         >
                           Cancel
@@ -321,7 +348,10 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
               type="text"
               inputMode="decimal"
               value={expr}
-              onChange={(e) => setExpr(e.target.value)}
+              onChange={(e) => {
+                setExpr(e.target.value);
+                if (exprError) setExprError(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleAddLine();
               }}
@@ -337,8 +367,10 @@ export function PaperTape({ onSendAmount }: PaperTapeProps) {
               <Delete className="h-4 w-4" />
             </button>
           </div>
-          <div className="text-right text-xs text-ink-muted h-4">
-            {livePreviewPaise !== null && expr.trim() !== "" ? (
+          <div className="text-right text-xs text-ink-muted min-h-[1rem]">
+            {exprError ? (
+              <span className="text-[11px] font-medium text-expense">{exprError}</span>
+            ) : livePreviewPaise !== null && expr.trim() !== "" ? (
               <PrivacyAmount paise={livePreviewPaise} />
             ) : (
               <span>&nbsp;</span>

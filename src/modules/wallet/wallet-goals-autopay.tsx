@@ -80,6 +80,7 @@ export function WalletGoalsAutopay({
   const [ruleMode, setRuleMode] = useState<PaymentMode>("upi");
   const [ruleDay, setRuleDay] = useState("5");
   const [ruleWalletId, setRuleWalletId] = useState(wallets[0]?.id ?? "");
+  const [ruleError, setRuleError] = useState<string | null>(null);
 
   // Savings Goal sheet state
   const [goalOpen, setGoalOpen] = useState(false);
@@ -90,6 +91,7 @@ export function WalletGoalsAutopay({
   const [goalDate, setGoalDate] = useState("");
   const [goalWalletId, setGoalWalletId] = useState(wallets[0]?.id ?? "");
   const [goalColor, setGoalColor] = useState<string>(GOAL_COLORS[0]);
+  const [goalError, setGoalError] = useState<string | null>(null);
 
   // Contribute sheet state
   const [contribGoal, setContribGoal] = useState<SavingsGoal | null>(null);
@@ -177,6 +179,7 @@ export function WalletGoalsAutopay({
     setRuleMode("upi");
     setRuleDay(String(Math.min(28, todayDay)));
     setRuleWalletId(wallets[0]?.id ?? "");
+    setRuleError(null);
     setRuleOpen(true);
   };
 
@@ -188,13 +191,26 @@ export function WalletGoalsAutopay({
     setRuleMode(rule.paymentMode);
     setRuleDay(String(rule.dayOfMonth));
     setRuleWalletId(rule.walletId || wallets[0]?.id || "");
+    setRuleError(null);
     setRuleOpen(true);
   };
 
   const handleSaveRule = async (e: React.FormEvent) => {
     e.preventDefault();
     const wId = ruleWalletId || wallets[0]?.id;
-    if (!ruleTitle.trim() || ruleAmount <= 0 || !wId) return;
+    if (!ruleTitle.trim()) {
+      setRuleError("Enter a subscription or AutoPay title.");
+      return;
+    }
+    if (ruleAmount <= 0) {
+      setRuleError("Enter a monthly amount greater than ₹0.");
+      return;
+    }
+    if (!wId) {
+      setRuleError("Create a wallet first to link this AutoPay rule.");
+      return;
+    }
+    setRuleError(null);
     const day = Math.min(28, Math.max(1, Number.parseInt(ruleDay, 10) || 1));
     const db = getLocalDb();
 
@@ -290,6 +306,7 @@ export function WalletGoalsAutopay({
     setGoalDate("");
     setGoalWalletId(wallets[0]?.id ?? "");
     setGoalColor(GOAL_COLORS[savingsGoals.length % GOAL_COLORS.length]);
+    setGoalError(null);
     setGoalOpen(true);
   };
 
@@ -301,12 +318,21 @@ export function WalletGoalsAutopay({
     setGoalDate(g.targetDate ?? "");
     setGoalWalletId(g.linkedWalletId ?? wallets[0]?.id ?? "");
     setGoalColor(g.color || GOAL_COLORS[0]);
+    setGoalError(null);
     setGoalOpen(true);
   };
 
   const handleSaveGoal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!goalTitle.trim() || goalTarget <= 0) return;
+    if (!goalTitle.trim()) {
+      setGoalError("Enter a goal title.");
+      return;
+    }
+    if (goalTarget <= 0) {
+      setGoalError("Enter a target amount greater than ₹0.");
+      return;
+    }
+    setGoalError(null);
     const db = getLocalDb();
     if (editingGoal) {
       await db.savingsGoals.update(editingGoal.id, {
@@ -777,14 +803,20 @@ export function WalletGoalsAutopay({
             type="text"
             required
             value={ruleTitle}
-            onChange={(e) => setRuleTitle(e.target.value)}
+            onChange={(e) => {
+              setRuleTitle(e.target.value);
+              if (ruleError) setRuleError(null);
+            }}
             placeholder="e.g., Jio Fiber, Netflix, Mutual Fund SIP, Rent"
             className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
           />
           <div className="grid grid-cols-2 gap-2.5">
             <MoneyInput
               valuePaise={ruleAmount}
-              onChangePaise={setRuleAmount}
+              onChangePaise={(v) => {
+                setRuleAmount(v);
+                if (ruleError) setRuleError(null);
+              }}
               placeholder="Monthly amount"
             />
             <input
@@ -834,6 +866,9 @@ export function WalletGoalsAutopay({
               ))}
             </select>
           )}
+          {ruleError && (
+            <p className="text-xs font-medium text-expense">{ruleError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
@@ -854,7 +889,10 @@ export function WalletGoalsAutopay({
             type="text"
             required
             value={goalTitle}
-            onChange={(e) => setGoalTitle(e.target.value)}
+            onChange={(e) => {
+              setGoalTitle(e.target.value);
+              if (goalError) setGoalError(null);
+            }}
             placeholder="Goal title (e.g., Emergency Fund, MacBook, Goa Trip)"
             className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
           />
@@ -863,7 +901,10 @@ export function WalletGoalsAutopay({
               <span className="text-xs text-ink-muted">Target Amount</span>
               <MoneyInput
                 valuePaise={goalTarget}
-                onChangePaise={setGoalTarget}
+                onChangePaise={(v) => {
+                  setGoalTarget(v);
+                  if (goalError) setGoalError(null);
+                }}
               />
             </label>
             <label className="space-y-1">
@@ -916,6 +957,9 @@ export function WalletGoalsAutopay({
               />
             ))}
           </div>
+          {goalError && (
+            <p className="text-xs font-medium text-expense">{goalError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
@@ -953,10 +997,15 @@ export function WalletGoalsAutopay({
                 Also record as a Wallet expense entry
               </label>
             )}
+            {contribAmount <= 0 && (
+              <p className="text-xs text-ink-muted">
+                Enter an amount greater than ₹0 to add to this goal.
+              </p>
+            )}
             <button
               type="submit"
               disabled={contribAmount <= 0}
-              className="w-full min-h-[48px] rounded-2xl bg-income text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40"
+              className="w-full min-h-[48px] rounded-2xl bg-income text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Add to Goal
             </button>

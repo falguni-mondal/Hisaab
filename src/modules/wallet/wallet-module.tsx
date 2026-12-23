@@ -59,6 +59,7 @@ export function WalletModule() {
   const [walletName, setWalletName] = useState("");
   const [walletType, setWalletType] = useState<WalletType>("upi");
   const [openingCapital, setOpeningCapital] = useState<Paise>(0);
+  const [walletError, setWalletError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const wallets =
@@ -216,6 +217,7 @@ export function WalletModule() {
     setWalletName("");
     setWalletType("upi");
     setOpeningCapital(0);
+    setWalletError(null);
     setWalletSheetOpen(true);
   };
 
@@ -224,12 +226,17 @@ export function WalletModule() {
     setWalletName(w.name);
     setWalletType(w.type);
     setOpeningCapital(w.openingCapital);
+    setWalletError(null);
     setWalletSheetOpen(true);
   };
 
   const handleSaveWallet = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!walletName.trim()) return;
+    if (!walletName.trim()) {
+      setWalletError("Enter a wallet name (e.g., Primary Bank, Cash Pocket).");
+      return;
+    }
+    setWalletError(null);
     const db = getLocalDb();
 
     if (editingWallet) {
@@ -305,6 +312,13 @@ export function WalletModule() {
           locale
         );
       }
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : `Failed to export ${kind.toUpperCase()} file.`,
+      });
     } finally {
       setExporting(false);
     }
@@ -387,8 +401,9 @@ export function WalletModule() {
           <button
             type="button"
             disabled={wallets.length === 0}
+            title={wallets.length === 0 ? "Create a wallet first" : "Import SMS or CSV"}
             onClick={() => setImportOpen(true)}
-            className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-ink text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:border-accent/50"
+            className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-ink text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:border-accent/50"
           >
             <Import className="h-3.5 w-3.5 text-accent" />
             <span className="hidden sm:inline">SMS / CSV</span>
@@ -397,11 +412,12 @@ export function WalletModule() {
           <button
             type="button"
             disabled={wallets.length === 0}
+            title={wallets.length === 0 ? "Create a wallet first" : "Add wallet entry"}
             onClick={() => {
               setEditingTransaction(null);
               setEntryOpen(true);
             }}
-            className="min-h-[42px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="min-h-[42px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Add Entry
           </button>
@@ -679,7 +695,10 @@ export function WalletModule() {
               type="text"
               required
               value={walletName}
-              onChange={(e) => setWalletName(e.target.value)}
+              onChange={(e) => {
+                setWalletName(e.target.value);
+                if (walletError) setWalletError(null);
+              }}
               placeholder="e.g., Primary Bank, Cash Pocket, UPI"
               className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
             />
@@ -710,6 +729,10 @@ export function WalletModule() {
               placeholder="e.g., 25000.00"
             />
           </label>
+
+          {walletError && (
+            <p className="text-xs font-medium text-expense">{walletError}</p>
+          )}
 
           <div className="flex items-center gap-2">
             {editingWallet && (

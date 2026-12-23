@@ -23,7 +23,7 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   maxAlternatives: number;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -132,7 +132,10 @@ export function QuickEntrySheet({
     }
 
     const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) return;
+    if (!Ctor) {
+      setError("Voice input is not supported in this browser.");
+      return;
+    }
 
     setError(null);
     const perm = await requestMicrophonePermission();
@@ -154,9 +157,20 @@ export function QuickEntrySheet({
         handleNlChange(transcript.trim());
       }
     };
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       setListening(false);
       recognitionRef.current = null;
+      const code = event?.error;
+      if (code === "aborted") return;
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        setError("Microphone access was denied. Enable mic permission and try again.");
+      } else if (code === "no-speech") {
+        setError("No speech detected. Tap the mic and speak clearly.");
+      } else if (code === "audio-capture") {
+        setError("No microphone was detected on this device.");
+      } else {
+        setError("Voice input stopped due to a speech recognition error. Try again.");
+      }
     };
     rec.onend = () => {
       setListening(false);
@@ -165,7 +179,13 @@ export function QuickEntrySheet({
 
     recognitionRef.current = rec;
     setListening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      recognitionRef.current = null;
+      setError("Could not start voice recognition. Try again.");
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
