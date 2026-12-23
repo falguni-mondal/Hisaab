@@ -30,7 +30,7 @@ export function formatDisplayDate(
   if (input === null || input === undefined || input === "") return "";
   if (typeof input === "string") {
     const trimmed = input.trim();
-    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
     if (isoMatch) {
       return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
     }

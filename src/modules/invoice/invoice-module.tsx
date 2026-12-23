@@ -734,13 +734,16 @@ export function InvoiceModule() {
         totals.grandTotal
       );
       const nextStatus: InvoiceStatus =
-        totals.grandTotal > 0 && nextPaid >= totals.grandTotal
+        (totals.grandTotal > 0 && nextPaid >= totals.grandTotal) ||
+        (totals.grandTotal === 0 && totals.settlementWaiver > 0)
           ? "paid"
           : nextPaid > 0
             ? "partial"
             : existingInvoice?.status === "draft"
               ? "draft"
-              : "sent";
+              : existingInvoice?.status === "overdue"
+                ? "overdue"
+                : "sent";
 
       await db.invoices.update(editingInvoiceId, {
         invoiceNumber: invNumber.trim() || "INV-001",

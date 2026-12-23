@@ -1663,6 +1663,7 @@ export async function exportGstSalesRegisterExcel(
     "SGST (₹)",
     "IGST (₹)",
     "Total Tax (₹)",
+    "Settlement Waiver (₹)",
     "Grand Total (₹)",
     "Paid (₹)",
     "Balance Due (₹)",
@@ -1700,6 +1701,7 @@ export async function exportGstSalesRegisterExcel(
       { type: Number, value: paiseToRupees(inv.sgstTotal), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(inv.igstTotal), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(totalTax), format: "#,##0.00" },
+      { type: Number, value: paiseToRupees(inv.settlementWaiver ?? 0), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(inv.grandTotal), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(paid), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(balance), format: "#,##0.00" },
@@ -1739,6 +1741,7 @@ export async function exportGstSalesRegisterExcel(
           sumCell("N"),
           sumCell("O"),
           sumCell("P"),
+          sumCell("Q"),
         ]
       : [];
 
@@ -1762,6 +1765,7 @@ export async function exportGstSalesRegisterExcel(
     { width: 13 },
     { width: 13 },
     { width: 14 },
+    { width: 16 },
     { width: 17 },
     { width: 14 },
     { width: 16 },
