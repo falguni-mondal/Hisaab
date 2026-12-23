@@ -100,26 +100,32 @@ const MAJOR_COM_PROVIDERS = new Set([
 
 const TYPO_TLDS = new Set(["con", "cm", "om", "cmo", "ocm"]);
 
-/** Trusted major mail providers (skip live DoH MX round-trip). */
-const TRUSTED_PROVIDER_LABELS = new Set([
-  "gmail",
-  "googlemail",
-  "outlook",
-  "hotmail",
-  "live",
-  "msn",
-  "yahoo",
-  "ymail",
-  "icloud",
-  "proton",
-  "protonmail",
-  "zoho",
-  "zohomail",
-  "rediffmail",
-  "fastmail",
-  "aol",
-  "gmx",
-  "byfalguni",
+/** Verified exact major mail provider domains (skip live DoH MX round-trip). */
+const TRUSTED_EXACT_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "outlook.com",
+  "outlook.in",
+  "hotmail.com",
+  "live.com",
+  "live.in",
+  "msn.com",
+  "yahoo.com",
+  "yahoo.in",
+  "ymail.com",
+  "icloud.com",
+  "me.com",
+  "proton.me",
+  "protonmail.com",
+  "zoho.com",
+  "zoho.in",
+  "zohomail.in",
+  "rediffmail.com",
+  "fastmail.com",
+  "aol.com",
+  "gmx.com",
+  "gmx.net",
+  "byfalguni.com",
 ]);
 
 interface DohDnsAnswer {
@@ -252,11 +258,8 @@ export async function validateEmailForAuth(
     };
   }
 
-  // Fast-path trusted major providers with standard TLDs
-  if (
-    TRUSTED_PROVIDER_LABELS.has(secondLevel) &&
-    (tld === "com" || tld === "in" || tld === "me" || tld === "net")
-  ) {
+  // Fast-path only verified exact provider domains (non-existent combos like gmail.in still run MX check)
+  if (TRUSTED_EXACT_DOMAINS.has(domain)) {
     return { valid: true, normalizedEmail };
   }
 

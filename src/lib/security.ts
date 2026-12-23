@@ -1,8 +1,29 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
 /**
  * Zero-dependency production security primitives:
  * - Client IP extraction (Cloudflare / proxy headers)
- * - Upstash Redis REST sliding-window rate limiter with automatic in-memory fallback
+ * - Upstash Redis REST sliding-window rate limiter with bounded in-memory fallback
  */
+
+function readSecurityEnv(key: string): string | undefined {
+  const fromProcess = process.env[key]?.trim();
+  if (fromProcess) return fromProcess;
+
+  try {
+    const cfEnv = getCloudflareContext().env as
+      | Record<string, unknown>
+      | undefined;
+    const raw = cfEnv?.[key];
+    if (typeof raw === "string" && raw.trim()) {
+      return raw.trim();
+    }
+  } catch {
+    // Outside Cloudflare request context (e.g. build time or plain Node)
+  }
+
+  return undefined;
+}
 
 export function getClientIp(request: Request): string {
   const cfIp = request.headers.get("cf-connecting-ip");
@@ -18,12 +39,27 @@ interface RateLimitResult {
   retryAfterSec: number;
 }
 
+const MAX_MEMORY_BUCKETS = 2000;
 const memoryBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneMemoryBuckets(now: number): void {
+  if (memoryBuckets.size < 256) return;
+  for (const [k, v] of memoryBuckets) {
+    if (now >= v.resetAt) {
+      memoryBuckets.delete(k);
+    }
+  }
+  while (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+    const oldestKey = memoryBuckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    memoryBuckets.delete(oldestKey);
+  }
+}
 
 /**
  * Rate-limits requests by key (`limit` requests per `windowSec` seconds).
  * Uses Upstash Redis REST when `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` are set,
- * otherwise falls back cleanly to an in-memory fixed window for local development.
+ * otherwise falls back cleanly to a bounded in-memory fixed window.
  */
 export async function checkRateLimit(params: {
   key: string;
@@ -31,8 +67,8 @@ export async function checkRateLimit(params: {
   windowSec: number;
 }): Promise<RateLimitResult> {
   const { key, limit, windowSec } = params;
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const redisUrl = readSecurityEnv("UPSTASH_REDIS_REST_URL");
+  const redisToken = readSecurityEnv("UPSTASH_REDIS_REST_TOKEN");
 
   if (redisUrl && redisToken) {
     try {
@@ -66,6 +102,7 @@ export async function checkRateLimit(params: {
   }
 
   const now = Date.now();
+  pruneMemoryBuckets(now);
   const existing = memoryBuckets.get(key);
 
   if (!existing || now >= existing.resetAt) {

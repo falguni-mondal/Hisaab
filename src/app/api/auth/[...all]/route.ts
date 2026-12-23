@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     console.error("[/api/auth GET] error:", err);
     return withCors(
       NextResponse.json(
-        { error: err instanceof Error ? err.message : "Auth GET failed" },
+        { error: "Authentication request failed" },
         { status: 500 }
       ),
       request
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     console.error("[/api/auth POST] error:", err);
     return withCors(
       NextResponse.json(
-        { error: err instanceof Error ? err.message : "Auth POST failed" },
+        { error: "Authentication request failed" },
         { status: 500 }
       ),
       request

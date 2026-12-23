@@ -308,6 +308,7 @@ export async function importEncryptedVault(
 
   const db = getLocalDb();
   const targetTables = VAULT_TABLE_NAMES.map((name) => db.table(name));
+  const restoreNow = Date.now();
   let importedRecords = 0;
 
   await db.transaction("rw", targetTables, async () => {
@@ -318,8 +319,19 @@ export async function importEncryptedVault(
       }
       const rows = payload.tables[tableName];
       if (Array.isArray(rows) && rows.length > 0) {
-        await table.bulkPut(rows);
-        importedRecords += rows.length;
+        // Mark restored rows pending with a fresh timestamp so Cloud Sync uploads
+        // them to Neon instead of skipping or overwriting them with older cloud data.
+        const stamped = rows.map((row) =>
+          row && typeof row === "object"
+            ? {
+                ...(row as Record<string, unknown>),
+                updatedAt: restoreNow,
+                syncStatus: "pending",
+              }
+            : row
+        );
+        await table.bulkPut(stamped);
+        importedRecords += stamped.length;
       }
     }
   });

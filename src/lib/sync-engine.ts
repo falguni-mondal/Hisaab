@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch, ApiError, readCachedAuthUser } from "@/lib/api-fetch";
+import { clearNativeDexieMirror } from "@/lib/capacitor-bridge";
 import { getLocalDb, type HisaabDatabase } from "@/lib/dexie";
 import type { SyncableEntity } from "@/types/hisaab";
 
@@ -230,6 +231,9 @@ export async function clearAllLocalUserData(): Promise<void> {
     suppressHookDepth -= 1;
   }
 
+  // Also remove native Capacitor mirror file so wiped data cannot resurrect on next launch
+  await clearNativeDexieMirror();
+
   notify({
     state: "idle",
     lastSyncAt: null,
@@ -359,19 +363,26 @@ export async function syncNow(
         }
       }
 
-      // Apply incoming server deltas using strict Last-Write-Wins
+      // Apply incoming server deltas using logical client updatedAt for LWW
+      // (delta.updatedAt is the server receipt cursor timestamp).
       suppressHookDepth += 1;
       try {
         for (const delta of allIncomingDeltas) {
           if (!SYNC_TABLES.includes(delta.tableName)) continue;
           const tbl = getTable(db, delta.tableName);
           const local = await tbl.get(delta.id);
-          if (!local || delta.updatedAt >= local.updatedAt) {
+          const rawLogicalUpdatedAt = delta.payload?.updatedAt;
+          const logicalUpdatedAt =
+            typeof rawLogicalUpdatedAt === "number" &&
+            Number.isFinite(rawLogicalUpdatedAt)
+              ? rawLogicalUpdatedAt
+              : delta.updatedAt;
+          if (!local || logicalUpdatedAt >= local.updatedAt) {
             const merged: SyncableEntity = {
               ...(delta.payload as unknown as SyncableEntity),
               id: delta.id,
               createdAt: delta.createdAt,
-              updatedAt: delta.updatedAt,
+              updatedAt: logicalUpdatedAt,
               deletedAt: delta.deletedAt,
               syncStatus: "synced",
             };

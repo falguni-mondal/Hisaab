@@ -137,10 +137,14 @@ export async function POST(request: Request) {
         userId,
         tableName: item.tableName,
         id: item.id,
-        payload: item.payload,
+        payload: { ...item.payload, updatedAt: item.updatedAt },
         amountPaise: extractPrimaryPaise(item.payload),
         createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
+        // Store monotonic server receipt timestamp in `updated_at` so incremental
+        // pull cursors (`gt(updatedAt, lastSyncAt)`) never miss lagging-clock or
+        // offline edits, while LWW conflict checks still compare logical client
+        // `payload.updatedAt` timestamps.
+        updatedAt: serverTime,
         deletedAt: item.deletedAt,
       }));
 
@@ -155,7 +159,7 @@ export async function POST(request: Request) {
             updatedAt: sql`excluded.updated_at`,
             deletedAt: sql`excluded.deleted_at`,
           },
-          where: sql`excluded.updated_at >= ${syncRecords.updatedAt}`,
+          where: sql`(CASE WHEN (excluded.payload->>'updatedAt') ~ '^[0-9]+$' THEN (excluded.payload->>'updatedAt')::bigint ELSE excluded.updated_at END) >= (CASE WHEN (${syncRecords.payload}->>'updatedAt') ~ '^[0-9]+$' THEN (${syncRecords.payload}->>'updatedAt')::bigint ELSE ${syncRecords.updatedAt} END)`,
         });
     }
 

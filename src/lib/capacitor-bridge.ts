@@ -55,6 +55,19 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
+export async function clearNativeDexieMirror(): Promise<void> {
+  if (!isCapacitorNative()) return;
+  try {
+    const { Filesystem, Directory } = await import("@capacitor/filesystem");
+    await Filesystem.deleteFile({
+      path: IOS_VAULT_MIRROR_FILE,
+      directory: Directory.Data,
+    });
+  } catch {
+    // Mirror file may not exist yet
+  }
+}
+
 async function mirrorDexieToNativeFilesystem(): Promise<void> {
   try {
     const { Filesystem, Directory, Encoding } = await import(
@@ -70,7 +83,10 @@ async function mirrorDexieToNativeFilesystem(): Promise<void> {
       totalRows += rows.length;
     }
 
-    if (totalRows === 0) return;
+    if (totalRows === 0) {
+      await clearNativeDexieMirror();
+      return;
+    }
 
     await Filesystem.writeFile({
       path: IOS_VAULT_MIRROR_FILE,
