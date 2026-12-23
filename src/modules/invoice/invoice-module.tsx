@@ -72,7 +72,7 @@ import {
 } from "@/modules/invoice/invoice-templates";
 import { SignaturePad } from "@/modules/invoice/signature-pad";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDate, getLocalIsoDate } from "@/lib/utils";
 import type {
   BusinessProfile,
   Invoice,
@@ -194,13 +194,11 @@ export function InvoiceModule() {
 
   // Invoice Editor form state
   const [invNumber, setInvNumber] = useState("HSB-1001");
-  const [issueDate, setIssueDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [issueDate, setIssueDate] = useState(() => getLocalIsoDate());
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
-    return d.toISOString().slice(0, 10);
+    return getLocalIsoDate(d);
   });
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [saveClientToDir, setSaveClientToDir] = useState(true);
@@ -285,7 +283,7 @@ export function InvoiceModule() {
         return {
           id: inv.id,
           title: inv.clientSnapshot.name || inv.invoiceNumber,
-          subtitle: `${inv.invoiceNumber} · ${inv.issueDate}${inv.gstEnabled ? " · GST" : ""}`,
+          subtitle: `${inv.invoiceNumber} · ${formatDisplayDate(inv.issueDate)}${inv.gstEnabled ? " · GST" : ""}`,
           originalAmount: inv.grandTotal,
           paidAmount: paid,
           waivedAmount: inv.grandTotal - paid,
@@ -442,10 +440,10 @@ export function InvoiceModule() {
 
     setEditingInvoiceId(null);
     setInvNumber(`${prefix}${nextNum}`);
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(getLocalIsoDate());
     const d = new Date();
     d.setDate(d.getDate() + 14);
-    setDueDate(d.toISOString().slice(0, 10));
+    setDueDate(getLocalIsoDate(d));
     if (prefillClient) {
       setSelectedClientId(prefillClient.id);
       setSaveClientToDir(false);
@@ -502,14 +500,14 @@ export function InvoiceModule() {
     const prefix = profile?.invoicePrefix ?? "HSB-";
     const nextNum = profile?.nextInvoiceNumber ?? 1001 + invoices.length;
     const resolved = resolveInvoiceStyle(inv, profile, customTemplates);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     const due = new Date();
     due.setDate(due.getDate() + 14);
 
     setEditingInvoiceId(null);
     setInvNumber(`${prefix}${nextNum}`);
     setIssueDate(today);
-    setDueDate(due.toISOString().slice(0, 10));
+    setDueDate(getLocalIsoDate(due));
     setSelectedClientId(inv.clientId ?? null);
     setSaveClientToDir(false);
     setClientName(inv.clientSnapshot.name);
@@ -866,7 +864,7 @@ export function InvoiceModule() {
             category: "Business",
             paymentMode: "upi",
             note: `${nextStatus === "paid" ? "Invoice" : "Partial Payment"} ${markPaidTarget.invoiceNumber} — ${markPaidTarget.clientSnapshot.name}`,
-            date: new Date().toISOString().slice(0, 10),
+            date: getLocalIsoDate(),
             sourceRefId,
           });
         }
@@ -1212,7 +1210,7 @@ export function InvoiceModule() {
                               {inv.clientSnapshot.name}
                             </h3>
                             <p className="text-[11px] text-ink-muted">
-                              Issued {inv.issueDate} · {inv.items.length}{" "}
+                              Issued {formatDisplayDate(inv.issueDate)} · {inv.items.length}{" "}
                               item(s) ·{" "}
                               {inv.gstEnabled ? "GST Enabled" : "Non-GST"}
                             </p>

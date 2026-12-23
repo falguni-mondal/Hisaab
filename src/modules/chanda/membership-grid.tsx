@@ -38,7 +38,7 @@ import {
   getPeriodsForYear,
   type BillingPeriod,
 } from "@/modules/chanda/membership-engine";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   BillingCycle,
   ChandaBook,
@@ -94,9 +94,7 @@ export function MembershipGrid({
   } | null>(null);
   const [cellPaid, setCellPaid] = useState<Paise>(0);
   const [cellMode, setCellMode] = useState<PaymentMode>("cash");
-  const [cellDate, setCellDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [cellDate, setCellDate] = useState(() => getLocalIsoDate());
   const [settlePartialOpen, setSettlePartialOpen] = useState(false);
 
   const periods = useMemo(
@@ -381,7 +379,7 @@ export function MembershipGrid({
 
     if (status === "unpaid" && expectedFee > 0) {
       const db = getLocalDb();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getLocalIsoDate();
       if (existing) {
         await db.chandaMembershipPayments.update(existing.id, {
           expectedAmount: expectedFee,
@@ -416,7 +414,7 @@ export function MembershipGrid({
     setCellTarget({ member, period, payment: existing });
     setCellPaid(existing ? existing.paidAmount : expectedFee);
     setCellMode(existing?.paymentMode ?? "cash");
-    setCellDate(existing?.paidDate ?? new Date().toISOString().slice(0, 10));
+    setCellDate(existing?.paidDate ?? getLocalIsoDate());
   };
 
   const handleSaveCell = async (e: React.FormEvent) => {

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QrCode } from "lucide-react";
 import { amountToIndianWords, formatCurrency } from "@/lib/money";
+import { formatDisplayDate } from "@/lib/utils";
 import {
   buildUpiPaymentUri,
   computeInvoiceTotals,
@@ -371,7 +372,7 @@ export function InvoicePreview({
                     <div
                       className={`text-[11px] font-mono font-semibold mt-0.5 ${isFilled ? "text-white" : "text-slate-800"}`}
                     >
-                      {invoice.issueDate}
+                      {formatDisplayDate(invoice.issueDate)}
                     </div>
                   </div>
                   <div className="px-2">
@@ -383,7 +384,7 @@ export function InvoicePreview({
                     <div
                       className={`text-[11px] font-mono font-semibold mt-0.5 ${isFilled ? "text-white" : "text-slate-800"}`}
                     >
-                      {invoice.dueDate}
+                      {formatDisplayDate(invoice.dueDate)}
                     </div>
                   </div>
                 </div>
@@ -465,7 +466,7 @@ export function InvoicePreview({
                     <div
                       className={`text-[11px] font-mono ${isFilled ? "text-white/95" : "text-slate-800"}`}
                     >
-                      {invoice.issueDate}
+                      {formatDisplayDate(invoice.issueDate)}
                     </div>
                   </div>
                   <div>
@@ -477,7 +478,7 @@ export function InvoicePreview({
                     <div
                       className={`text-[11px] font-mono ${isFilled ? "text-white/95" : "text-slate-800"}`}
                     >
-                      {invoice.dueDate}
+                      {formatDisplayDate(invoice.dueDate)}
                     </div>
                   </div>
                 </div>
@@ -568,7 +569,7 @@ export function InvoicePreview({
                       <span
                         className={`font-mono ${isFilled ? "text-white/95" : "text-slate-700"}`}
                       >
-                        {invoice.issueDate}
+                        {formatDisplayDate(invoice.issueDate)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
@@ -582,7 +583,7 @@ export function InvoicePreview({
                       <span
                         className={`font-mono ${isFilled ? "text-white/95" : "text-slate-700"}`}
                       >
-                        {invoice.dueDate}
+                        {formatDisplayDate(invoice.dueDate)}
                       </span>
                     </div>
                   </div>

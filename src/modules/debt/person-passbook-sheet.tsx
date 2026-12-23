@@ -31,7 +31,7 @@ import {
   type ReminderLanguage,
 } from "@/modules/debt/whatsapp-reminder";
 import { exportContactDebtPdf } from "@/modules/debt/debt-exports";
-import { cn, getLocalIsoDate } from "@/lib/utils";
+import { cn, formatDisplayDate, getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtContact,
   DebtDirection,
@@ -826,7 +826,7 @@ export function PersonPassbookSheet({
                         {entry.note || "Udhaar entry"}
                       </p>
                       <p className="text-[11px] text-ink-muted">
-                        {entry.startDate}
+                        {formatDisplayDate(entry.startDate)}
                         {entry.interestMode !== "none"
                           ? ` · ${entry.interestRate}%/${entry.interestPeriod === "monthly" ? "mo" : "yr"} (${entry.interestMode})`
                           : ""}
@@ -853,7 +853,7 @@ export function PersonPassbookSheet({
                           className="flex items-center justify-between gap-2 text-[11px] text-ink-muted"
                         >
                           <span className="min-w-0 truncate">
-                            {p.date} · {p.paymentMode.toUpperCase()} · {p.note}
+                            {formatDisplayDate(p.date)} · {p.paymentMode.toUpperCase()} · {p.note}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <PrivacyAmount

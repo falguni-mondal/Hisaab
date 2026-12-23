@@ -90,7 +90,7 @@ import { MembershipGrid } from "@/modules/chanda/membership-grid";
 import { BookExpensesPanel } from "@/modules/chanda/book-expenses";
 import { BookBulkImportSheet } from "@/modules/chanda/book-bulk-import-sheet";
 import { YearlyArchive } from "@/modules/chanda/yearly-archive";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   BillingCycle,
   BookType,
@@ -274,9 +274,7 @@ export function ChandaModule() {
   const [ePhone, setEPhone] = useState("");
   const [eTarget, setETarget] = useState<Paise>(0);
   const [ePaid, setEPaid] = useState<Paise>(0);
-  const [eDate, setEDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [eDate, setEDate] = useState(() => getLocalIsoDate());
   const [eReceipt, setEReceipt] = useState("");
   const [eMode, setEMode] = useState<PaymentMode>("cash");
   const [eCollector, setECollector] = useState("");
@@ -765,7 +763,7 @@ export function ChandaModule() {
     setEPhone("");
     setETarget(activeBook.defaultFee || 0);
     setEPaid(0);
-    setEDate(new Date().toISOString().slice(0, 10));
+    setEDate(getLocalIsoDate());
     setEReceipt(generateNextReceiptNo(bookForYear, safeEntries));
     setEMode("cash");
     setECollector(collectorName);
@@ -805,7 +803,7 @@ export function ChandaModule() {
     const actor = fields.showCollector
       ? eCollector.trim() || collectorName.trim() || "Committee"
       : "";
-    const resolvedDate = eDate || new Date().toISOString().slice(0, 10);
+    const resolvedDate = eDate || getLocalIsoDate();
     const resolvedPaid =
       fields.showPurchasedToggle && ePurchased && ePaid === 0 && eTarget > 0
         ? eTarget
@@ -889,7 +887,7 @@ export function ChandaModule() {
     e.preventDefault();
     if (!activeBook || !collectTarget || collectPaise <= 0) return;
     const db = getLocalDb();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     const bookForYear = { ...activeBook, year: selectedYear };
     const receiptNo =
       collectTarget.receiptNo ||

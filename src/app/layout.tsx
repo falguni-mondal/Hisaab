@@ -59,7 +59,7 @@ export const viewport: Viewport = {
  * 1. Applies saved dark/light theme class so dark mode never flashes light.
  * 2. Raises the privacy curtain if a local PIN is active so balances never flash.
  */
-const BOOT_INIT_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem("hisaab-theme");var d=t==="dark"||((!t||t==="system")&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.style.colorScheme="light";}if(localStorage.getItem("hisaab-pin-active")==="1"&&sessionStorage.getItem("hisaab-pin-unlocked")!=="1"){r.setAttribute("data-pin-locked","1");}}catch(e){}})();`;
+const BOOT_INIT_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem("hisaab-theme");var d=t==="dark"||((!t||t==="system")&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.style.colorScheme="light";}var p=location.pathname;if((p==="/"||p==="/index.html")&&localStorage.getItem("hisaab-pin-active")==="1"&&sessionStorage.getItem("hisaab-pin-unlocked")!=="1"){r.setAttribute("data-pin-locked","1");}}catch(e){}})();`;
 
 export default function RootLayout({
   children,

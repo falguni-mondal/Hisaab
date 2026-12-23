@@ -38,7 +38,7 @@ import {
 import { formatCurrency } from "@/lib/money";
 import { triggerHaptic } from "@/lib/capacitor-bridge";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDateTime } from "@/lib/utils";
 import type {
   CalcTape,
   ChandaBook,
@@ -1055,7 +1055,7 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
                     </h3>
                     <p className="text-xs text-ink-muted">
                       {mergePreview.pkg.subtitle} · Exported{" "}
-                      {new Date(mergePreview.pkg.exportedAt).toLocaleString()}
+                      {formatDisplayDateTime(mergePreview.pkg.exportedAt)}
                     </p>
                   </div>
                 </div>

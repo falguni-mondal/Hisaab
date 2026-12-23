@@ -12,7 +12,7 @@ import {
   generateNextReceiptNo,
   getEntryDue,
 } from "@/modules/chanda/book-config";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   ChandaBook,
   ChandaEntry,
@@ -80,7 +80,7 @@ export function RapidCollectSheet({
     setSaving(true);
     try {
       const db = getLocalDb();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getLocalIsoDate();
       const nextPaid = entry.paidAmount + addPaise;
       const receiptNo =
         entry.receiptNo || generateNextReceiptNo(book, entries);
@@ -118,7 +118,7 @@ export function RapidCollectSheet({
     setSaving(true);
     try {
       const db = getLocalDb();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getLocalIsoDate();
       const maxSerial = entries.reduce(
         (acc, item) => Math.max(acc, item.serialNo || 0),
         0

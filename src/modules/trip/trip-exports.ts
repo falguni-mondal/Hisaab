@@ -1,4 +1,5 @@
 import { exportFile } from "@/lib/export-file";
+import { formatDisplayDate } from "@/lib/utils";
 import { formatCurrency } from "@/lib/money";
 import type { TripAnalytics } from "@/modules/trip/settlement-engine";
 import type { NumberingLocale, Trip, TripExpense } from "@/types/hisaab";
@@ -103,7 +104,7 @@ export async function exportTripPdf(params: {
         React.createElement(
           Text,
           { style: styles.sub },
-          `Generated ${new Date().toISOString().slice(0, 10)}`
+          `Generated ${formatDisplayDate(new Date())}`
         )
       ),
       React.createElement(

@@ -230,14 +230,18 @@ export function TopBar({
             className={cn(
               "min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
               user
-                ? "border-accent/40 bg-accent/10 text-accent"
+                ? syncState === "error"
+                  ? "border-expense/40 bg-expense/10 text-expense"
+                  : syncState === "offline"
+                    ? "border-pending/40 bg-pending/10 text-pending"
+                    : "border-accent/40 bg-accent/10 text-accent"
                 : "border-border bg-surface text-ink-muted hover:text-ink hover:border-accent/50"
             )}
           >
             {syncState === "syncing" ? (
               <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : syncState === "offline" ? (
-              <CloudOff className="h-4 w-4 text-pending" />
+            ) : syncState === "offline" || syncState === "error" ? (
+              <CloudOff className="h-4 w-4" />
             ) : (
               <Cloud className="h-4 w-4" />
             )}
@@ -245,7 +249,11 @@ export function TopBar({
               {user
                 ? syncState === "syncing"
                   ? "Syncing"
-                  : "Synced"
+                  : syncState === "offline"
+                    ? "Offline"
+                    : syncState === "error"
+                      ? "Sync Error"
+                      : "Synced"
                 : "Cloud Sync"}
             </span>
           </button>

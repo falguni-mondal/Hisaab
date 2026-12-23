@@ -11,7 +11,7 @@ import {
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { createSyncMeta, getLocalDb } from "@/lib/dexie";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDate } from "@/lib/utils";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
@@ -293,7 +293,7 @@ export function SmartImportSheet({
                           )}
                         </div>
                         <div className="text-[10px] text-ink-muted font-mono">
-                          {row.date} · {row.paymentMode.toUpperCase()}
+                          {formatDisplayDate(row.date)} · {row.paymentMode.toUpperCase()}
                         </div>
                       </div>
                     </button>

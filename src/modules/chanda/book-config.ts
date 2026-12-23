@@ -1,4 +1,5 @@
 import { amountToIndianWords, formatCurrency, sumPaise } from "@/lib/money";
+import { formatDisplayDate } from "@/lib/utils";
 import type {
   BookType,
   ChandaBook,
@@ -767,7 +768,7 @@ export function buildChandaWhatsAppUrl(params: {
     lines = [
       `🧾 *ডিজিটাল রসিদ — ${book.title} (${book.year})*`,
       `রসিদ নং: ${receipt}`,
-      ...(showDate && entry.date ? [`তারিখ: ${entry.date}`] : []),
+      ...(showDate && entry.date ? [`তারিখ: ${formatDisplayDate(entry.date)}`] : []),
       `নাম: *${entry.name}*`,
       `প্রদত্ত (${meta.paidLabel}): *${paidStr}*`,
       `(${words})`,
@@ -782,7 +783,7 @@ export function buildChandaWhatsAppUrl(params: {
     lines = [
       `🧾 *डिजिटल रसीद — ${book.title} (${book.year})*`,
       `रसीद क्र.: ${receipt}`,
-      ...(showDate && entry.date ? [`तारीख: ${entry.date}`] : []),
+      ...(showDate && entry.date ? [`तारीख: ${formatDisplayDate(entry.date)}`] : []),
       `नाम: *${entry.name}*`,
       `प्राप्त राशि: *${paidStr}*`,
       `(${words})`,
@@ -797,7 +798,7 @@ export function buildChandaWhatsAppUrl(params: {
     lines = [
       `🧾 *Digital Receipt — ${book.title} (${book.year})*`,
       `${meta.refLabel}: ${receipt}`,
-      ...(showDate && entry.date ? [`Date: ${entry.date}`] : []),
+      ...(showDate && entry.date ? [`Date: ${formatDisplayDate(entry.date)}`] : []),
       `${meta.entryLabel}: *${entry.name}*`,
       `${meta.paidLabel}: *${paidStr}*`,
       `(${words})`,

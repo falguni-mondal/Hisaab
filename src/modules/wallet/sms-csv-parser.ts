@@ -1,4 +1,5 @@
 import { rupeesToPaise } from "@/lib/money";
+import { getLocalIsoDate } from "@/lib/utils";
 import { parseQuickEntry } from "@/modules/wallet/nl-parser";
 import type { Paise, PaymentMode } from "@/types/hisaab";
 
@@ -30,7 +31,7 @@ const MONTH_MAP: Record<string, string> = {
 };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getLocalIsoDate();
 }
 
 function normalizeYear(y: string): string {

@@ -21,7 +21,7 @@ import {
 import { formatCurrency, sumPaise } from "@/lib/money";
 import { confirmAction, showToast } from "@/lib/ui-feedback";
 import { BOOK_TYPE_CONFIG } from "@/modules/chanda/book-config";
-import { cn, getLocalIsoDate } from "@/lib/utils";
+import { cn, formatDisplayDate, getLocalIsoDate } from "@/lib/utils";
 import type {
   ChandaBook,
   ChandaExpense,
@@ -421,7 +421,7 @@ export function BookExpensesPanel({
                         {item.serialNo}
                       </td>
                       <td className="py-2.5 px-2 font-mono text-xs text-ink-muted whitespace-nowrap">
-                        {item.date}
+                        {formatDisplayDate(item.date)}
                       </td>
                       <td className="py-2.5 px-2">
                         <div className="text-xs font-semibold text-ink">
@@ -525,7 +525,7 @@ export function BookExpensesPanel({
                       <span className="rounded-full bg-canvas border border-border px-2 py-0.5 text-[10px] font-semibold">
                         {item.category}
                       </span>
-                      <span className="font-mono">{item.date}</span>
+                      <span className="font-mono">{formatDisplayDate(item.date)}</span>
                       {item.quantity && <span>· {item.quantity}</span>}
                     </div>
                   </div>

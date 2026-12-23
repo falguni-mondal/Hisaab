@@ -1,4 +1,5 @@
 import { formatCurrency, paiseToRupees, sumPaise } from "@/lib/money";
+import { formatDisplayDate } from "@/lib/utils";
 import type {
   NumberingLocale,
   Paise,
@@ -302,7 +303,7 @@ export function buildTripWhatsAppSummaryUrl(params: {
   const { trip, analytics, locale } = params;
   const lines: string[] = [
     `✈️ *Trip Settlement — ${trip.title}*`,
-    `📅 ${trip.startDate} to ${trip.endDate} (${analytics.tripDays} day${analytics.tripDays > 1 ? "s" : ""})`,
+    `📅 ${formatDisplayDate(trip.startDate)} to ${formatDisplayDate(trip.endDate)} (${analytics.tripDays} day${analytics.tripDays > 1 ? "s" : ""})`,
     `💰 Total Spend: *${formatCurrency(analytics.totalSpend, { locale })}*`,
     `👤 Avg / Person: ${formatCurrency(analytics.avgPerPerson, { locale })} · Avg / Day: ${formatCurrency(analytics.avgPerDay, { locale })}`,
   ];

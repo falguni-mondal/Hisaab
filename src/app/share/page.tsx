@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api-fetch";
 import { formatCurrency } from "@/lib/money";
+import { formatDisplayDate } from "@/lib/utils";
 
 interface ShareRow {
   label: string;
@@ -102,7 +103,7 @@ function ShareViewerInner() {
               Verified {data.kind === "chanda" ? "Collection" : "Trip"} Report
             </span>
             <span className="font-mono text-[11px] text-ink-muted">
-              Updated {new Date(data.updatedAt).toLocaleDateString("en-IN")}
+              Updated {formatDisplayDate(data.updatedAt)}
             </span>
           </div>
 

@@ -11,7 +11,7 @@ import {
   sumPaise,
 } from "@/lib/money";
 import { TRIP_CATEGORIES } from "@/modules/trip/settlement-engine";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   Paise,
   SplitMethod,
@@ -39,7 +39,7 @@ export function ExpenseSheet({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<TripExpense["category"]>("food");
   const [totalAmount, setTotalAmount] = useState<Paise>(0);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getLocalIsoDate());
   const [note, setNote] = useState("");
 
   // Payer Mode
@@ -97,7 +97,7 @@ export function ExpenseSheet({
       setTitle("");
       setCategory("food");
       setTotalAmount(0);
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(getLocalIsoDate());
       setNote("");
       setPayerMode(trip.kittyEnabled ? "kitty" : "single");
       setSinglePayerId(allIds[0] ?? "");

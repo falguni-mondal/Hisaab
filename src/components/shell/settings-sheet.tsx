@@ -37,7 +37,7 @@ import {
   type HardwarePermissionState,
 } from "@/lib/hardware-permissions";
 import { formatCurrency } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 
 interface SettingsSheetProps {
   open: boolean;
@@ -157,7 +157,7 @@ export function SettingsSheet({
     setBusy(true);
     try {
       const blob = await exportEncryptedVault(passphrase);
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = getLocalIsoDate();
       await exportFile({
         blob,
         filename: `hisaab-vault-${stamp}.hisaab.json`,

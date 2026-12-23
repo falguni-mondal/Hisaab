@@ -45,7 +45,7 @@ import {
 } from "@/modules/trip/settlement-engine";
 import { exportTripPdf } from "@/modules/trip/trip-exports";
 import { ExpenseSheet } from "@/modules/trip/expense-sheet";
-import { cn, getLocalIsoDate } from "@/lib/utils";
+import { cn, formatDisplayDate, getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtDirection,
   Paise,
@@ -164,7 +164,7 @@ export function TripModule() {
 
   // Trip CRUD
   const openCreateTrip = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     setEditingTrip(null);
     setTTitle("");
     setTStart(today);
@@ -375,7 +375,7 @@ export function TripModule() {
               ...(trips ?? []).map((t) => ({
                 id: t.id,
                 label: t.title,
-                sublabel: `${t.startDate} → ${t.endDate}`,
+                sublabel: `${formatDisplayDate(t.startDate)} → ${formatDisplayDate(t.endDate)}`,
                 icon: <Plane className="h-3.5 w-3.5 text-ink-muted" />,
                 selected: activeTrip?.id === t.id,
                 onSelect: () => setActiveTripId(t.id),
@@ -648,7 +648,7 @@ export function TripModule() {
                             </span>
                           </div>
                           <p className="text-xs text-ink-muted truncate">
-                            {exp.date} · {payerLabel} · split among{" "}
+                            {formatDisplayDate(exp.date)} · {payerLabel} · split among{" "}
                             {exp.shares.length}
                             {exp.note ? ` · ${exp.note}` : ""}
                           </p>
@@ -1160,7 +1160,7 @@ export function TripModule() {
                       {memberNameMap.get(d.memberId) ?? "Former Member"}
                     </div>
                     <div className="text-[11px] text-ink-muted">
-                      {d.date}
+                      {formatDisplayDate(d.date)}
                       {d.note ? ` · ${d.note}` : ""}
                     </div>
                   </div>

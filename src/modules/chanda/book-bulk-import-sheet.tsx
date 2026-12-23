@@ -13,7 +13,7 @@ import { PrivacyAmount } from "@/components/ui/privacy-amount";
 import { createSyncMeta, getLocalDb } from "@/lib/dexie";
 import { exportFile } from "@/lib/export-file";
 import { rupeesToPaise } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDate, getLocalIsoDate } from "@/lib/utils";
 import { generateNextReceiptNo } from "@/modules/chanda/book-config";
 import { parseFlexibleDate } from "@/modules/wallet/sms-csv-parser";
 import type {
@@ -87,7 +87,7 @@ function parseBookImportText(
     .filter(Boolean);
   if (lines.length === 0) return [];
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalIsoDate();
   const delimiter = lines[0].includes("\t") ? "\t" : ",";
   const firstCols = splitDelimitedLine(lines[0], delimiter);
   const lowerFirst = firstCols.map((c) => c.toLowerCase());
@@ -407,7 +407,7 @@ export function BookBulkImportSheet({
                           )}
                         </div>
                         <div className="text-[10px] text-ink-muted font-mono">
-                          {r.date} · {r.paymentMode.toUpperCase()}
+                          {formatDisplayDate(r.date)} · {r.paymentMode.toUpperCase()}
                           {r.phone ? ` · ${r.phone}` : ""}
                         </div>
                       </div>

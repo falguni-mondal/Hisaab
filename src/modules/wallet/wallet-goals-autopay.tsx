@@ -23,7 +23,7 @@ import {
   touchSyncMeta,
 } from "@/lib/dexie";
 import { showToast } from "@/lib/ui-feedback";
-import { cn, getLocalIsoDate, getLocalMonthKey } from "@/lib/utils";
+import { cn, formatDisplayDate, getLocalIsoDate, getLocalMonthKey } from "@/lib/utils";
 import { EXPENSE_CATEGORIES } from "@/modules/wallet/nl-parser";
 import type {
   Paise,
@@ -355,7 +355,7 @@ export function WalletGoalsAutopay({
             category: "Other Expense",
             paymentMode: "upi",
             note: `Savings Goal: ${contribGoal.title}`,
-            date: new Date().toISOString().slice(0, 10),
+            date: getLocalIsoDate(),
             sourceRefId: `goal-contrib:${contribGoal.id}:${Date.now()}`,
           });
         }
@@ -461,7 +461,7 @@ export function WalletGoalsAutopay({
                         {isDone
                           ? "Target reached!"
                           : goal.targetDate
-                            ? `Target ${goal.targetDate}${paceLabel ? ` · ${paceLabel}` : ""}`
+                            ? `Target ${formatDisplayDate(goal.targetDate)}${paceLabel ? ` · ${paceLabel}` : ""}`
                             : "Open timeline"}
                       </p>
                     </div>

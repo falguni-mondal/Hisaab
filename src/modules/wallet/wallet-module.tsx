@@ -42,7 +42,7 @@ import {
   exportWalletPdf,
   type PassbookRow,
 } from "@/modules/wallet/wallet-exports";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDate } from "@/lib/utils";
 import type { Paise, Wallet, WalletTransaction, WalletType } from "@/types/hisaab";
 
 export function WalletModule() {
@@ -508,7 +508,7 @@ export function WalletModule() {
                         {passbookRows.map(({ tx, walletName, runningBalance }) => (
                           <tr key={tx.id} className="hover:bg-canvas/50">
                             <td className="py-3 px-4 font-mono text-ink-muted whitespace-nowrap">
-                              {tx.date}
+                              {formatDisplayDate(tx.date)}
                             </td>
                             <td className="py-3 px-4">
                               <div className="font-semibold text-ink flex items-center gap-1.5">
@@ -584,7 +584,7 @@ export function WalletModule() {
                             {tx.category}
                           </div>
                           <div className="text-[11px] text-ink-muted truncate">
-                            {tx.date} · {walletName} · {tx.paymentMode.toUpperCase()}
+                            {formatDisplayDate(tx.date)} · {walletName} · {tx.paymentMode.toUpperCase()}
                           </div>
                           {tx.note && (
                             <div className="text-[11px] text-ink-muted truncate">

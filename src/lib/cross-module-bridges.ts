@@ -1,4 +1,5 @@
 import { createSyncMeta, getLocalDb, touchSyncMeta } from "@/lib/dexie";
+import { getLocalIsoDate } from "@/lib/utils";
 import type {
   DebtContact,
   DebtDirection,
@@ -29,7 +30,7 @@ export async function pushTripTransferToUdhaar(params: {
     params;
   const db = getLocalDb();
   const sourceRefId = `trip:${trip.id}:${transfer.fromId}:${transfer.toId}`;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalIsoDate();
 
   return db.transaction("rw", db.debtContacts, db.debtEntries, async () => {
     const existingList = await db.debtEntries

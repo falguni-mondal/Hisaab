@@ -20,7 +20,7 @@ import {
   getEntryStatus,
   type BookTypeMeta,
 } from "@/modules/chanda/book-config";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDate } from "@/lib/utils";
 import type { ChandaEntry } from "@/types/hisaab";
 
 interface SortableEntryProps {
@@ -230,7 +230,7 @@ export function SortableDesktopRow({
       {/* Optional Dedicated Auto-Date Column */}
       {showDate && (
         <td className="py-2.5 px-2 text-right font-mono text-xs text-ink-muted whitespace-nowrap">
-          {entry.date || "—"}
+          {entry.date ? formatDisplayDate(entry.date) : "—"}
         </td>
       )}
 
@@ -376,7 +376,7 @@ export function SortableMobileCard({
           <p className="text-xs text-ink-muted mt-0.5 truncate">
             {entry.receiptNo ? `${entry.receiptNo} · ` : ""}
             {entry.paymentMode.toUpperCase()}
-            {showDate && entry.date ? ` · ${entry.date}` : ""}
+            {showDate && entry.date ? ` · ${formatDisplayDate(entry.date)}` : ""}
             {entry.collectorName ? ` · ${entry.collectorName}` : ""}
           </p>
         </div>

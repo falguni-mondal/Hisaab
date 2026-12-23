@@ -13,7 +13,7 @@ import {
 } from "@/modules/chanda/book-config";
 import { TRIP_CATEGORIES } from "@/modules/trip/settlement-engine";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { cn } from "@/lib/utils";
+import { cn, getLocalIsoDate } from "@/lib/utils";
 import type {
   ChandaEntry,
   DebtContact,
@@ -67,7 +67,7 @@ export function BridgeReceiverSheet() {
   // Shared form state
   const [amountPaise, setAmountPaise] = useState<Paise>(0);
   const [note, setNote] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getLocalIsoDate());
   const [mode, setMode] = useState<PaymentMode>("upi");
 
   // Wallet fields
@@ -104,7 +104,7 @@ export function BridgeReceiverSheet() {
     setNote(bridgeIntent.note);
     setTripTitle(bridgeIntent.note || "Calculated Expense");
     setNewGoalTitle(bridgeIntent.note || "Savings Target");
-    setDate(new Date().toISOString().slice(0, 10));
+    setDate(getLocalIsoDate());
     setError(null);
   }, [bridgeIntent]);
 

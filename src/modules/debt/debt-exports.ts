@@ -2,6 +2,7 @@
 
 import React from "react";
 import { exportFile } from "@/lib/export-file";
+import { getLocalIsoDate } from "@/lib/utils";
 import { formatCurrency, paiseToRupees } from "@/lib/money";
 import { computeDebtEntry } from "@/modules/debt/interest-engine";
 import type {
@@ -86,7 +87,7 @@ export async function exportDebtExcel(
 
   await exportFile({
     blob,
-    filename: `hisaab-udhaar-ledger-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    filename: `hisaab-udhaar-ledger-${getLocalIsoDate()}.xlsx`,
     mimeType:
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     title: "Hisaab Udhaar Ledger Excel",

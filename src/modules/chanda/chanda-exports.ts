@@ -1,4 +1,5 @@
 import { exportFile } from "@/lib/export-file";
+import { formatDisplayDate } from "@/lib/utils";
 import { formatCurrency, paiseToRupees } from "@/lib/money";
 import {
   BOOK_TYPE_CONFIG,
@@ -303,7 +304,7 @@ export async function exportChandaPdf(
         React.createElement(
           Text,
           { style: styles.subtitle },
-          `Generated ${new Date().toISOString().slice(0, 10)}`
+          `Generated ${formatDisplayDate(new Date())}`
         )
       ),
       React.createElement(

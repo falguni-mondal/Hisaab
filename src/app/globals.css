@@ -41,6 +41,9 @@
   --color-income: var(--status-income);
   --color-expense: var(--status-expense);
   --color-pending: var(--status-pending);
+  --color-warning: var(--status-pending);
+  --color-credit: var(--status-income);
+  --color-debit: var(--status-expense);
 
   --font-display: var(--font-bricolage), system-ui, sans-serif;
   --font-sans: var(--font-jakarta), system-ui, sans-serif;

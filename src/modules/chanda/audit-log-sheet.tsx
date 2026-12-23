@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { History } from "lucide-react";
 import { BottomSheet } from "@/components/shell/bottom-sheet";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayDateTime } from "@/lib/utils";
 import type { ChandaAuditLog } from "@/types/hisaab";
 
 interface AuditLogSheetProps {
@@ -24,16 +24,7 @@ const ACTION_BADGES: Record<string, { label: string; tone: string }> = {
 };
 
 function formatTimestamp(ms: number): string {
-  try {
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(ms));
-  } catch {
-    return new Date(ms).toLocaleString();
-  }
+  return formatDisplayDateTime(ms);
 }
 
 export function AuditLogSheet({

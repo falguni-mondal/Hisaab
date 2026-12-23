@@ -31,7 +31,7 @@ import {
   syncNow,
   type SyncStatusSnapshot,
 } from "@/lib/sync-engine";
-import { cn } from "@/lib/utils";
+import { cn, formatDisplayTime } from "@/lib/utils";
 
 export interface AuthUser {
   id: string;
@@ -528,10 +528,7 @@ export function AuthSheet({
               <span className="text-ink-muted">Last Synced</span>
               <span className="font-mono text-ink">
                 {syncSnap.lastSyncAt
-                  ? new Date(syncSnap.lastSyncAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })
+                  ? formatDisplayTime(syncSnap.lastSyncAt)
                   : "Not yet"}
               </span>
             </div>
