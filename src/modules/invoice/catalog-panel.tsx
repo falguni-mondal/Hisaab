@@ -47,6 +47,7 @@ export function ClientsDirectory({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [clientError, setClientError] = useState<string | null>(null);
 
   const filtered = clients.filter((c) => {
     const q = search.trim().toLowerCase();
@@ -66,6 +67,7 @@ export function ClientsDirectory({
     setPhone("");
     setEmail("");
     setAddress("");
+    setClientError(null);
     setSheetOpen(true);
   };
 
@@ -77,12 +79,17 @@ export function ClientsDirectory({
     setPhone(c.phone);
     setEmail(c.email);
     setAddress(c.address);
+    setClientError(null);
     setSheetOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setClientError("Enter a client or company name.");
+      return;
+    }
+    setClientError(null);
     const db = getLocalDb();
     const payload = {
       name: name.trim(),
@@ -222,7 +229,10 @@ export function ClientsDirectory({
             type="text"
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (clientError) setClientError(null);
+            }}
             placeholder="Client / Company Name"
             className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
           />
@@ -269,6 +279,9 @@ export function ClientsDirectory({
             placeholder="Billing address (optional)"
             className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-xs text-ink"
           />
+          {clientError && (
+            <p className="text-xs font-medium text-expense">{clientError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
@@ -295,6 +308,7 @@ export function ProductsCatalog({ products }: ProductsCatalogProps) {
   const [unitPrice, setUnitPrice] = useState<Paise>(0);
   const [gstRate, setGstRate] = useState<number>(18);
   const [unit, setUnit] = useState("pcs");
+  const [productError, setProductError] = useState<string | null>(null);
 
   const filtered = products.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -311,6 +325,7 @@ export function ProductsCatalog({ products }: ProductsCatalogProps) {
     setUnitPrice(0);
     setGstRate(18);
     setUnit("pcs");
+    setProductError(null);
     setSheetOpen(true);
   };
 
@@ -321,12 +336,17 @@ export function ProductsCatalog({ products }: ProductsCatalogProps) {
     setUnitPrice(p.unitPrice);
     setGstRate(p.gstRate);
     setUnit(p.unit || "pcs");
+    setProductError(null);
     setSheetOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setProductError("Enter a product or service name.");
+      return;
+    }
+    setProductError(null);
     const db = getLocalDb();
     const payload = {
       name: name.trim(),
@@ -442,7 +462,10 @@ export function ProductsCatalog({ products }: ProductsCatalogProps) {
             type="text"
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (productError) setProductError(null);
+            }}
             placeholder="Product / Service Name"
             className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
           />
@@ -480,6 +503,9 @@ export function ProductsCatalog({ products }: ProductsCatalogProps) {
               ))}
             </select>
           </div>
+          {productError && (
+            <p className="text-xs font-medium text-expense">{productError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"

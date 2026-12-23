@@ -45,6 +45,7 @@ export function DebtModule() {
   const [cName, setCName] = useState("");
   const [cPhone, setCPhone] = useState("");
   const [cUpi, setCUpi] = useState("");
+  const [contactError, setContactError] = useState<string | null>(null);
 
   // Add / Edit Debt Entry Sheet
   const [entryOpen, setEntryOpen] = useState(false);
@@ -58,6 +59,7 @@ export function DebtModule() {
   const [eInterestRate, setEInterestRate] = useState("2");
   const [eInterestPeriod, setEInterestPeriod] = useState<InterestPeriod>("monthly");
   const [eNote, setENote] = useState("");
+  const [entryError, setEntryError] = useState<string | null>(null);
 
   const contacts =
     useLiveQuery(
@@ -322,6 +324,7 @@ export function DebtModule() {
     setEInterestRate("2");
     setEInterestPeriod("monthly");
     setENote("");
+    setEntryError(null);
     setEntryOpen(true);
   };
 
@@ -336,12 +339,17 @@ export function DebtModule() {
     setEInterestRate(String(entry.interestRate || 2));
     setEInterestPeriod(entry.interestPeriod);
     setENote(entry.note);
+    setEntryError(null);
     setEntryOpen(true);
   };
 
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cName.trim()) return;
+    if (!cName.trim()) {
+      setContactError("Enter a person's name.");
+      return;
+    }
+    setContactError(null);
     const db = getLocalDb();
     if (editingContact) {
       await db.debtContacts.update(editingContact.id, {
@@ -371,7 +379,15 @@ export function DebtModule() {
 
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!eContactId || eAmount <= 0) return;
+    if (!eContactId) {
+      setEntryError("Select a person first.");
+      return;
+    }
+    if (eAmount <= 0) {
+      setEntryError("Enter a principal amount greater than ₹0.");
+      return;
+    }
+    setEntryError(null);
     const db = getLocalDb();
     const rate =
       eInterestMode === "none" ? 0 : Number.parseFloat(eInterestRate) || 0;
@@ -460,8 +476,18 @@ export function DebtModule() {
           <button
             type="button"
             disabled={entries.length === 0}
-            onClick={() => void exportDebtExcel(contacts, entries, payments)}
-            className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            title={entries.length === 0 ? "Add at least 1 Udhaar entry to export" : "Export Udhaar ledger to Excel"}
+            onClick={() =>
+              void exportDebtExcel(contacts, entries, payments).catch((err) =>
+                showToast({
+                  message:
+                    err instanceof Error
+                      ? err.message
+                      : "Failed to export Udhaar Excel file.",
+                })
+              )
+            }
+            className="min-h-[42px] px-3 rounded-xl bg-surface border border-border text-xs font-semibold text-ink flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <FileSpreadsheet className="h-4 w-4 text-income" /> Excel
           </button>
@@ -475,8 +501,9 @@ export function DebtModule() {
           <button
             type="button"
             disabled={contacts.length === 0}
+            title={contacts.length === 0 ? "Add a Person first" : "Add Udhaar entry"}
             onClick={() => openNewEntry()}
-            className="min-h-[42px] px-3.5 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="min-h-[42px] px-3.5 rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Udhaar
           </button>
@@ -660,7 +687,10 @@ export function DebtModule() {
               type="text"
               required
               value={cName}
-              onChange={(e) => setCName(e.target.value)}
+              onChange={(e) => {
+                setCName(e.target.value);
+                if (contactError) setContactError(null);
+              }}
               placeholder="e.g., Rahul Sharma"
               className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
             />
@@ -685,6 +715,9 @@ export function DebtModule() {
               className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
             />
           </label>
+          {contactError && (
+            <p className="text-xs font-medium text-expense">{contactError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
@@ -742,7 +775,13 @@ export function DebtModule() {
 
           <label className="block space-y-1">
             <span className="text-xs font-medium text-ink-muted">Principal Amount</span>
-            <MoneyInput valuePaise={eAmount} onChangePaise={setEAmount} />
+            <MoneyInput
+              valuePaise={eAmount}
+              onChangePaise={(v) => {
+                setEAmount(v);
+                if (entryError) setEntryError(null);
+              }}
+            />
           </label>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -806,6 +845,9 @@ export function DebtModule() {
             className="w-full min-h-[44px] rounded-xl bg-canvas border border-border px-3 text-sm text-ink"
           />
 
+          {entryError && (
+            <p className="text-xs font-medium text-expense">{entryError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"

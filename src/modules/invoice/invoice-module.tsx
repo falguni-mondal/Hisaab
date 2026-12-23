@@ -210,6 +210,7 @@ export function InvoiceModule() {
   const [gstEnabled, setGstEnabled] = useState(true);
   const [items, setItems] = useState<InvoiceLineItem[]>([makeBlankLine()]);
   const [notes, setNotes] = useState("");
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
 
   // Studio Template & Design state
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
@@ -561,6 +562,13 @@ export function InvoiceModule() {
         profile,
         monthFilter === "all" ? "All" : monthFilter
       );
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : "Failed to export GST Excel register.",
+      });
     } finally {
       setExcelBusy(false);
     }
@@ -675,7 +683,17 @@ export function InvoiceModule() {
   const handleSaveInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     const validItems = items.filter((i) => i.name.trim().length > 0);
-    if (!clientName.trim() || validItems.length === 0) return;
+    if (!clientName.trim()) {
+      setInvoiceError("Enter a client or customer name before saving.");
+      setEditorTab("details");
+      return;
+    }
+    if (validItems.length === 0) {
+      setInvoiceError("Add at least 1 line item with a description.");
+      setEditorTab("details");
+      return;
+    }
+    setInvoiceError(null);
 
     const existingInvoice = editingInvoiceId
       ? invoices.find((inv) => inv.id === editingInvoiceId) ?? null
@@ -1612,6 +1630,7 @@ export function InvoiceModule() {
                   onChange={(e) => {
                     setClientName(e.target.value);
                     if (selectedClientId) setSelectedClientId(null);
+                    if (invoiceError) setInvoiceError(null);
                   }}
                   placeholder="Client / Customer Name"
                   className="min-h-[42px] rounded-xl bg-canvas border border-border px-3 text-xs text-ink"
@@ -1720,9 +1739,10 @@ export function InvoiceModule() {
                         type="text"
                         required
                         value={line.name}
-                        onChange={(e) =>
-                          updateLine(line.id, { name: e.target.value })
-                        }
+                        onChange={(e) => {
+                          updateLine(line.id, { name: e.target.value });
+                          if (invoiceError) setInvoiceError(null);
+                        }}
                         placeholder="Item / Service description"
                         className="flex-1 min-h-[40px] rounded-lg bg-surface border border-border px-2.5 text-xs text-ink"
                       />
@@ -2167,7 +2187,8 @@ export function InvoiceModule() {
                         type="button"
                         onClick={() => void handleSaveCustomTemplate()}
                         disabled={!newTplName.trim()}
-                        className="min-h-[34px] px-3 rounded-lg bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
+                        title={!newTplName.trim() ? "Enter a template name first" : undefined}
+                        className="min-h-[34px] px-3 rounded-lg bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Save Template
                       </button>
@@ -2604,6 +2625,9 @@ export function InvoiceModule() {
             );
           })()}
 
+          {invoiceError && (
+            <p className="text-xs font-medium text-expense">{invoiceError}</p>
+          )}
           <button
             type="submit"
             className="w-full min-h-[48px] rounded-2xl bg-accent text-accent-fg font-display text-sm font-semibold cursor-pointer"
@@ -2790,11 +2814,16 @@ export function InvoiceModule() {
                 </label>
               )}
 
+              {effectivePay <= 0 && (
+                <p className="text-xs text-ink-muted">
+                  Enter an amount greater than ₹0 to record payment.
+                </p>
+              )}
               <button
                 type="button"
                 disabled={effectivePay <= 0}
                 onClick={() => void handleConfirmMarkPaid()}
-                className="w-full min-h-[48px] rounded-2xl bg-income text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40"
+                className="w-full min-h-[48px] rounded-2xl bg-income text-white font-display text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {paymentMode === "full" || effectivePay >= remaining
                   ? "Confirm Full Payment"

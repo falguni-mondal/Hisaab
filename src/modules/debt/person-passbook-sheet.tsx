@@ -73,6 +73,7 @@ export function PersonPassbookSheet({
   const [payMode, setPayMode] = useState<PaymentMode>("upi");
   const [payNote, setPayNote] = useState("");
   const [logToWalletId, setLogToWalletId] = useState<string>("");
+  const [payError, setPayError] = useState<string | null>(null);
 
   // In-sheet Edit Person form state
   const [pName, setPName] = useState("");
@@ -257,7 +258,11 @@ export function PersonPassbookSheet({
   };
 
   const handleRecordPayment = async (entry: DebtEntry) => {
-    if (payAmount <= 0) return;
+    if (payAmount <= 0) {
+      setPayError("Enter a payment amount greater than ₹0.");
+      return;
+    }
+    setPayError(null);
     const db = getLocalDb();
     const today = getLocalIsoDate();
     const paymentId = crypto.randomUUID();
@@ -909,7 +914,10 @@ export function PersonPassbookSheet({
                       <div className="grid grid-cols-2 gap-2">
                         <MoneyInput
                           valuePaise={payAmount}
-                          onChangePaise={setPayAmount}
+                          onChangePaise={(v) => {
+                            setPayAmount(v);
+                            if (payError) setPayError(null);
+                          }}
                           placeholder="Amount"
                         />
                         <select
@@ -952,10 +960,16 @@ export function PersonPassbookSheet({
                         className="w-full min-h-[40px] rounded-xl bg-surface border border-border px-3 text-xs text-ink"
                       />
 
+                      {payError && (
+                        <p className="text-xs font-medium text-expense">{payError}</p>
+                      )}
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => setPayingEntryId(null)}
+                          onClick={() => {
+                            setPayingEntryId(null);
+                            setPayError(null);
+                          }}
                           className="min-h-[36px] px-3 rounded-lg text-xs text-ink-muted cursor-pointer"
                         >
                           Cancel
@@ -978,6 +992,7 @@ export function PersonPassbookSheet({
                             onClick={() => {
                               setPayingEntryId(entry.id);
                               setPayAmount(comp.remainingPaise);
+                              setPayError(null);
                             }}
                             className="min-h-[34px] px-3 rounded-lg bg-accent/15 text-accent text-xs font-semibold cursor-pointer"
                           >
