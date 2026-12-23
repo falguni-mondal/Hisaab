@@ -5,6 +5,7 @@ import { isCapacitorNative } from "@/lib/api-fetch";
 import { exportFile } from "@/lib/export-file";
 import { amountToIndianWords, formatCurrency, paiseToRupees } from "@/lib/money";
 import { showToast } from "@/lib/ui-feedback";
+import { formatDisplayDate } from "@/lib/utils";
 import {
   buildUpiPaymentUri,
   computeInvoiceTotals,
@@ -48,13 +49,14 @@ async function resolveQr(
   profile: BusinessProfile | null,
   showUpiQr: boolean
 ): Promise<string | null> {
-  if (!showUpiQr || !profile?.upiId?.trim() || invoice.grandTotal <= 0) {
+  const payable = Math.max(0, invoice.grandTotal - (invoice.paidAmount ?? 0));
+  if (!showUpiQr || !profile?.upiId?.trim() || payable <= 0) {
     return null;
   }
   const uri = buildUpiPaymentUri({
     upiId: profile.upiId,
     payeeName: profile.businessName || "Hisaab Merchant",
-    amountPaise: Math.max(0, invoice.grandTotal - invoice.paidAmount),
+    amountPaise: payable,
     note: `Invoice ${invoice.invoiceNumber}`,
   });
   return generateUpiQrDataUrl(uri);
@@ -90,7 +92,8 @@ export async function exportInvoicePdf(
     invoice.items,
     invoice.gstEnabled,
     profile?.stateCode || "19",
-    invoice.clientSnapshot.stateCode || profile?.stateCode || "19"
+    invoice.clientSnapshot.stateCode || profile?.stateCode || "19",
+    invoice.settlementWaiver ?? 0
   );
 
   const fmt = (p: Paise) =>
@@ -472,7 +475,7 @@ export async function exportInvoicePdf(
         React.createElement(
           Text,
           { style: { fontSize: 8, color: isFilled ? "#FFFFFF" : "#334155" } },
-          invoice.issueDate
+          formatDisplayDate(invoice.issueDate)
         )
       ),
       React.createElement(
@@ -482,7 +485,7 @@ export async function exportInvoicePdf(
         React.createElement(
           Text,
           { style: { fontSize: 8, color: isFilled ? "#FFFFFF" : "#334155" } },
-          invoice.dueDate
+          formatDisplayDate(invoice.dueDate)
         )
       )
     )
@@ -525,7 +528,7 @@ export async function exportInvoicePdf(
       React.createElement(
         Text,
         { style: { fontSize: 9, marginTop: 2, color: isFilled ? "#FFFFFF" : "#334155" } },
-        invoice.issueDate
+        formatDisplayDate(invoice.issueDate)
       )
     ),
     React.createElement(
@@ -539,7 +542,7 @@ export async function exportInvoicePdf(
       React.createElement(
         Text,
         { style: { fontSize: 9, marginTop: 2, color: isFilled ? "#FFFFFF" : "#334155" } },
-        invoice.dueDate
+        formatDisplayDate(invoice.dueDate)
       )
     )
   );
@@ -800,6 +803,14 @@ export async function exportInvoicePdf(
                       React.createElement(Text, null, fmt(totals.igstTotal))
                     )
                   : null,
+                totals.settlementWaiver > 0
+                  ? React.createElement(
+                      View,
+                      { style: styles.totLine },
+                      React.createElement(Text, { style: { color: "#B45309" } }, "Settlement Waiver"),
+                      React.createElement(Text, { style: { color: "#B45309", fontWeight: "bold" } }, `- ${fmt(totals.settlementWaiver)}`)
+                    )
+                  : null,
                 paidAmount > 0
                   ? React.createElement(
                       View,
@@ -895,8 +906,11 @@ export async function exportInvoiceDocx(
     invoice.items,
     invoice.gstEnabled,
     profile?.stateCode || "19",
-    invoice.clientSnapshot.stateCode || profile?.stateCode || "19"
+    invoice.clientSnapshot.stateCode || profile?.stateCode || "19",
+    invoice.settlementWaiver ?? 0
   );
+  const paidAmount = Math.min(invoice.paidAmount ?? 0, totals.grandTotal);
+  const balanceDue = Math.max(0, totals.grandTotal - paidAmount);
   const fmt = (p: Paise) => formatCurrency(p, { locale });
   const primaryHex = stripHash(tpl.primaryColor);
   const accentHex = stripHash(tpl.accentColor);
@@ -993,7 +1007,7 @@ export async function exportInvoiceDocx(
     new Paragraph({
       children: [
         new TextRun({
-          text: `${docTitle} #${invoice.invoiceNumber} · Date: ${invoice.issueDate} · Due: ${invoice.dueDate}`,
+          text: `${docTitle} #${invoice.invoiceNumber} · Date: ${formatDisplayDate(invoice.issueDate)} · Due: ${formatDisplayDate(invoice.dueDate)}`,
           bold: true,
           color: accentHex,
         }),
@@ -1037,6 +1051,21 @@ export async function exportInvoiceDocx(
     );
   }
 
+  if (totals.settlementWaiver > 0) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        children: [
+          new TextRun({
+            text: `Settlement Waiver: - ${fmt(totals.settlementWaiver)}`,
+            bold: true,
+            color: "B45309",
+          }),
+        ],
+      })
+    );
+  }
+
   children.push(
     new Paragraph({
       alignment: AlignmentType.RIGHT,
@@ -1050,6 +1079,35 @@ export async function exportInvoiceDocx(
       ],
     })
   );
+
+  if (paidAmount > 0) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        children: [
+          new TextRun({
+            text: `Amount Paid: - ${fmt(paidAmount)}`,
+            bold: true,
+            color: "047857",
+          }),
+        ],
+      }),
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        children: [
+          new TextRun({
+            text:
+              balanceDue > 0
+                ? `Balance Due: ${fmt(balanceDue)}`
+                : "Balance Due: Paid in Full",
+            bold: true,
+            size: 24,
+            color: balanceDue > 0 ? "E11D48" : "047857",
+          }),
+        ],
+      })
+    );
+  }
 
   if (tpl.showAmountInWords) {
     children.push(
@@ -1156,7 +1214,8 @@ export async function printInvoice(
     invoice.items,
     invoice.gstEnabled,
     profile?.stateCode || "19",
-    invoice.clientSnapshot.stateCode || profile?.stateCode || "19"
+    invoice.clientSnapshot.stateCode || profile?.stateCode || "19",
+    invoice.settlementWaiver ?? 0
   );
   const fmt = (p: Paise) => formatCurrency(p, { locale });
   const isThermal = mode !== "a4";
@@ -1223,8 +1282,8 @@ export async function printInvoice(
         <div class="centered-title-wrap"><span class="rule"></span><span class="doc-title">${escapeHtml(docTitle)}</span><span class="rule"></span></div>
         <div class="meta-strip">
           <div class="strip-cell"><div class="kicker">INVOICE NO.</div><div class="mono strong">${escapeHtml(invoice.invoiceNumber)}</div></div>
-          <div class="strip-cell mid"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(invoice.issueDate)}</div></div>
-          <div class="strip-cell"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(invoice.dueDate)}</div></div>
+          <div class="strip-cell mid"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(formatDisplayDate(invoice.issueDate))}</div></div>
+          <div class="strip-cell"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(formatDisplayDate(invoice.dueDate))}</div></div>
         </div>
       </div>`
     : isLeft
@@ -1239,8 +1298,8 @@ export async function printInvoice(
           ${profile?.address ? `<div class="sub">${escapeHtml(profile.address)}</div>` : ""}
           <div class="meta-strip" style="margin-top:12px">
             <div class="strip-cell" style="text-align:left;padding-left:10px"><div class="kicker">INVOICE NO.</div><div class="mono strong">${escapeHtml(invoice.invoiceNumber)}</div></div>
-            <div class="strip-cell mid" style="text-align:left;padding-left:10px"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(invoice.issueDate)}</div></div>
-            <div class="strip-cell" style="text-align:left;padding-left:10px"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(invoice.dueDate)}</div></div>
+            <div class="strip-cell mid" style="text-align:left;padding-left:10px"><div class="kicker">ISSUE DATE</div><div class="mono">${escapeHtml(formatDisplayDate(invoice.issueDate))}</div></div>
+            <div class="strip-cell" style="text-align:left;padding-left:10px"><div class="kicker">DUE DATE</div><div class="mono">${escapeHtml(formatDisplayDate(invoice.dueDate))}</div></div>
           </div>
         </div>`
       : `<div class="hdr-shell hdr-split">
@@ -1255,8 +1314,8 @@ export async function printInvoice(
             <div class="doc-title">${escapeHtml(docTitle)}</div>
             <div class="meta-divider">
               <div class="meta-row"><span>Invoice #</span><span class="mono strong">${escapeHtml(invoice.invoiceNumber)}</span></div>
-              <div class="meta-row"><span>Issued</span><span class="mono">${escapeHtml(invoice.issueDate)}</span></div>
-              <div class="meta-row"><span>Due</span><span class="mono">${escapeHtml(invoice.dueDate)}</span></div>
+              <div class="meta-row"><span>Issued</span><span class="mono">${escapeHtml(formatDisplayDate(invoice.issueDate))}</span></div>
+              <div class="meta-row"><span>Due</span><span class="mono">${escapeHtml(formatDisplayDate(invoice.dueDate))}</span></div>
             </div>
           </div>
         </div>`;
@@ -1290,7 +1349,7 @@ export async function printInvoice(
       ${tpl.showGstin && profile?.gstin ? `<div class="muted">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ""}
       <div class="sep"></div>
       <div class="strong">${escapeHtml(docTitle)} #${escapeHtml(invoice.invoiceNumber)}</div>
-      <div class="muted">Date: ${escapeHtml(invoice.issueDate)}</div>
+      <div class="muted">Date: ${escapeHtml(formatDisplayDate(invoice.issueDate))}</div>
     </div>
     <div class="sep"></div>
     <div><strong>Bill To:</strong> ${escapeHtml(invoice.clientSnapshot.name)}</div>
@@ -1301,7 +1360,9 @@ export async function printInvoice(
     <div class="tot-row"><span>Subtotal</span><span>${fmt(totals.subtotal)}</span></div>
     ${invoice.gstEnabled && !totals.isInterState ? `<div class="tot-row"><span>CGST + SGST</span><span>${fmt(totals.cgstTotal + totals.sgstTotal)}</span></div>` : ""}
     ${invoice.gstEnabled && totals.isInterState ? `<div class="tot-row"><span>IGST</span><span>${fmt(totals.igstTotal)}</span></div>` : ""}
-    <div class="tot-row grand"><span>GRAND TOTAL</span><span>${fmt(totals.grandTotal)}</span></div>
+    ${totals.settlementWaiver > 0 ? `<div class="tot-row"><span>Waiver</span><span>- ${fmt(totals.settlementWaiver)}</span></div>` : ""}
+    ${paidAmount > 0 ? `<div class="tot-row"><span>Paid</span><span>- ${fmt(paidAmount)}</span></div>` : ""}
+    <div class="tot-row grand"><span>${paidAmount > 0 && balanceDue > 0 ? "BALANCE DUE" : "GRAND TOTAL"}</span><span>${fmt(paidAmount > 0 && balanceDue > 0 ? balanceDue : totals.grandTotal)}</span></div>
     ${qrDataUrl ? `<div class="center" style="margin-top:8px"><img src="${qrDataUrl}" width="96" height="96" /><div class="muted">Scan &amp; Pay · ${escapeHtml(profile?.upiId || "")}</div></div>` : ""}
     ${tpl.footerNote?.trim() ? `<div class="center muted" style="margin-top:8px;padding-top:6px;border-top:1px dashed #999">${escapeHtml(tpl.footerNote.trim())}</div>` : ""}
   </body>
@@ -1480,6 +1541,7 @@ export async function printInvoice(
               <div class="tot-row"><span>Taxable Subtotal</span><span class="mono strong" style="color:#0f172a">${fmt(totals.subtotal)}</span></div>
               ${invoice.gstEnabled && !totals.isInterState ? `<div class="tot-row"><span>CGST</span><span class="mono">${fmt(totals.cgstTotal)}</span></div><div class="tot-row"><span>SGST</span><span class="mono">${fmt(totals.sgstTotal)}</span></div>` : ""}
               ${invoice.gstEnabled && totals.isInterState ? `<div class="tot-row"><span>IGST</span><span class="mono">${fmt(totals.igstTotal)}</span></div>` : ""}
+              ${totals.settlementWaiver > 0 ? `<div class="tot-row" style="color:#b45309"><span>Settlement Waiver</span><span class="mono strong">- ${fmt(totals.settlementWaiver)}</span></div>` : ""}
               ${paidAmount > 0 ? `<div class="tot-row" style="color:#047857;padding-top:6px;border-top:1px solid #cbd5e1"><span>Amount Paid</span><span class="mono strong">- ${fmt(paidAmount)}</span></div>` : ""}
             </div>
             <div class="grand-bar">
@@ -1626,8 +1688,8 @@ export async function exportGstSalesRegisterExcel(
 
     return [
       { type: String, value: inv.invoiceNumber },
-      { type: String, value: inv.issueDate },
-      { type: String, value: inv.dueDate },
+      { type: String, value: formatDisplayDate(inv.issueDate) },
+      { type: String, value: formatDisplayDate(inv.dueDate) },
       { type: String, value: inv.clientSnapshot.name },
       { type: String, value: inv.clientSnapshot.gstin || "—" },
       { type: String, value: placeOfSupply },

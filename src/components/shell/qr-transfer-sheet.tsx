@@ -21,6 +21,7 @@ import {
 import { BottomSheet } from "@/components/shell/bottom-sheet";
 import { QrScannerView } from "@/components/shell/qr-scanner-view";
 import { getLocalDb } from "@/lib/dexie";
+import { exportFile } from "@/lib/export-file";
 import {
   applyQrDeltaMerge,
   buildQrDeltaPackage,
@@ -446,13 +447,21 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
     }
   };
 
-  const handleDownloadQrPng = () => {
+  const handleDownloadQrPng = async () => {
     const currentUrl = qrDataUrls[frameIndex];
     if (!currentUrl || !encodedTransfer) return;
-    const link = document.createElement("a");
-    link.href = currentUrl;
-    link.download = `hisaab-qr-${encodedTransfer.sessionId}-f${frameIndex + 1}.png`;
-    link.click();
+    try {
+      const res = await fetch(currentUrl);
+      const blob = await res.blob();
+      await exportFile({
+        blob,
+        filename: `hisaab-qr-${encodedTransfer.sessionId}-f${frameIndex + 1}.png`,
+        mimeType: "image/png",
+        title: `Hisaab QR Frame ${frameIndex + 1}`,
+      });
+    } catch {
+      setShareError("Failed to save QR image.");
+    }
   };
 
   const handleFramesCaptured = useCallback(async (frames: QrFrame[]) => {

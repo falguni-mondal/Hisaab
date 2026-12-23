@@ -3,6 +3,7 @@
 import React from "react";
 import { exportFile } from "@/lib/export-file";
 import { formatCurrency, paiseToRupees } from "@/lib/money";
+import { formatDisplayDate } from "@/lib/utils";
 import type { NumberingLocale, Paise, Wallet, WalletTransaction } from "@/types/hisaab";
 
 export interface PassbookRow {
@@ -23,7 +24,7 @@ export async function exportWalletCsv(
     header.join(","),
     ...rows.map((r) =>
       [
-        r.tx.date,
+        formatDisplayDate(r.tx.date),
         escape(r.walletName),
         r.tx.type,
         escape(r.tx.category),
@@ -65,11 +66,12 @@ export async function exportWalletExcel(
     { value: "Note", fontWeight: "bold" as const, backgroundColor: "#132238", textColor: "#FFFFFF" },
     { value: "Income (₹)", fontWeight: "bold" as const, backgroundColor: "#132238", textColor: "#FFFFFF", align: "right" as const },
     { value: "Expense (₹)", fontWeight: "bold" as const, backgroundColor: "#132238", textColor: "#FFFFFF", align: "right" as const },
+    { value: "Transfer (₹)", fontWeight: "bold" as const, backgroundColor: "#132238", textColor: "#FFFFFF", align: "right" as const },
     { value: "Balance (₹)", fontWeight: "bold" as const, backgroundColor: "#132238", textColor: "#FFFFFF", align: "right" as const },
   ];
 
   const dataRows = rows.map((r) => [
-    { type: String, value: r.tx.date },
+    { type: String, value: formatDisplayDate(r.tx.date) },
     { type: String, value: r.walletName },
     { type: String, value: r.tx.type.toUpperCase() },
     { type: String, value: r.tx.category },
@@ -83,6 +85,11 @@ export async function exportWalletExcel(
     {
       type: Number,
       value: r.tx.type === "expense" ? paiseToRupees(r.tx.amount) : 0,
+      format: "#,##0.00",
+    },
+    {
+      type: Number,
+      value: r.tx.type === "transfer" ? paiseToRupees(r.tx.amount) : 0,
       format: "#,##0.00",
     },
     {
@@ -112,6 +119,12 @@ export async function exportWalletExcel(
       fontWeight: "bold" as const,
       format: "#,##0.00",
     },
+    {
+      type: "Formula" as const,
+      value: rows.length > 0 ? `=SUM(I2:I${lastDataRow})` : "=0",
+      fontWeight: "bold" as const,
+      format: "#,##0.00",
+    },
     { value: "" },
   ];
 
@@ -127,6 +140,7 @@ export async function exportWalletExcel(
         { width: 18 },
         { width: 10 },
         { width: 26 },
+        { width: 14 },
         { width: 14 },
         { width: 14 },
         { width: 15 },
@@ -190,7 +204,7 @@ export async function exportWalletPdf(
         React.createElement(
           Text,
           { style: styles.sub },
-          `Generated ${new Date().toLocaleDateString("en-IN")} · ${wallets.length} wallet(s) · Currency: INR (Rs.)`
+          `Generated ${formatDisplayDate(new Date())} · ${wallets.length} wallet(s) · Currency: INR (Rs.)`
         )
       ),
       React.createElement(
@@ -225,11 +239,11 @@ export async function exportWalletPdf(
         React.createElement(Text, { style: styles.cAmt }, "Amount"),
         React.createElement(Text, { style: styles.cBal }, "Balance")
       ),
-      ...rows.slice(0, 400).map((r) =>
+      ...rows.map((r) =>
         React.createElement(
           View,
-          { key: r.tx.id, style: styles.row },
-          React.createElement(Text, { style: styles.cDate }, r.tx.date),
+          { key: r.tx.id, style: styles.row, wrap: false },
+          React.createElement(Text, { style: styles.cDate }, formatDisplayDate(r.tx.date)),
           React.createElement(Text, { style: styles.cCat }, r.tx.category),
           React.createElement(
             Text,

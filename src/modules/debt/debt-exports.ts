@@ -2,7 +2,7 @@
 
 import React from "react";
 import { exportFile } from "@/lib/export-file";
-import { getLocalIsoDate } from "@/lib/utils";
+import { formatDisplayDate, getLocalIsoDate } from "@/lib/utils";
 import { formatCurrency, paiseToRupees } from "@/lib/money";
 import { computeDebtEntry } from "@/modules/debt/interest-engine";
 import type {
@@ -43,7 +43,7 @@ export async function exportDebtExcel(
     return [
       { type: String, value: person },
       { type: String, value: e.direction === "receive" ? "TO RECEIVE" : "TO PAY" },
-      { type: String, value: e.startDate },
+      { type: String, value: formatDisplayDate(e.startDate) },
       { type: Number, value: paiseToRupees(comp.principalPaise), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(comp.interestPaise), format: "#,##0.00" },
       { type: Number, value: paiseToRupees(comp.paidPaise), format: "#,##0.00" },
@@ -54,22 +54,54 @@ export async function exportDebtExcel(
   });
 
   const lastRow = entries.length + 1;
-  const totalRow = [
-    { value: "TOTAL", fontWeight: "bold" as const, backgroundColor: "#F8F7F4" },
-    { value: "" },
-    { value: `${entries.length} entries`, fontWeight: "bold" as const },
-    { type: "Formula" as const, value: entries.length > 0 ? `=SUM(D2:D${lastRow})` : "=0", fontWeight: "bold" as const, format: "#,##0.00" },
-    { type: "Formula" as const, value: entries.length > 0 ? `=SUM(E2:E${lastRow})` : "=0", fontWeight: "bold" as const, format: "#,##0.00" },
-    { type: "Formula" as const, value: entries.length > 0 ? `=SUM(F2:F${lastRow})` : "=0", fontWeight: "bold" as const, format: "#,##0.00" },
-    { type: "Formula" as const, value: entries.length > 0 ? `=SUM(G2:G${lastRow})` : "=0", fontWeight: "bold" as const, format: "#,##0.00" },
-    { value: "" },
-    { value: "" },
+  const receiveCount = entries.filter((e) => e.direction === "receive").length;
+  const payCount = entries.length - receiveCount;
+  const sumIf = (dir: "TO RECEIVE" | "TO PAY", col: string) =>
+    entries.length > 0
+      ? `=SUMIF(B2:B${lastRow},"${dir}",${col}2:${col}${lastRow})`
+      : "=0";
+
+  const receiveTotalRow = [
+    { value: "TOTAL TO RECEIVE", fontWeight: "bold" as const, backgroundColor: "#ECFDF5" },
+    { value: "TO RECEIVE", fontWeight: "bold" as const, backgroundColor: "#ECFDF5" },
+    { value: `${receiveCount} entries`, fontWeight: "bold" as const, backgroundColor: "#ECFDF5" },
+    { type: "Formula" as const, value: sumIf("TO RECEIVE", "D"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#ECFDF5" },
+    { type: "Formula" as const, value: sumIf("TO RECEIVE", "E"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#ECFDF5" },
+    { type: "Formula" as const, value: sumIf("TO RECEIVE", "F"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#ECFDF5" },
+    { type: "Formula" as const, value: sumIf("TO RECEIVE", "G"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#ECFDF5" },
+    { value: "", backgroundColor: "#ECFDF5" },
+    { value: "", backgroundColor: "#ECFDF5" },
+  ];
+
+  const payTotalRow = [
+    { value: "TOTAL TO PAY", fontWeight: "bold" as const, backgroundColor: "#FFF1F2" },
+    { value: "TO PAY", fontWeight: "bold" as const, backgroundColor: "#FFF1F2" },
+    { value: `${payCount} entries`, fontWeight: "bold" as const, backgroundColor: "#FFF1F2" },
+    { type: "Formula" as const, value: sumIf("TO PAY", "D"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#FFF1F2" },
+    { type: "Formula" as const, value: sumIf("TO PAY", "E"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#FFF1F2" },
+    { type: "Formula" as const, value: sumIf("TO PAY", "F"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#FFF1F2" },
+    { type: "Formula" as const, value: sumIf("TO PAY", "G"), fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#FFF1F2" },
+    { value: "", backgroundColor: "#FFF1F2" },
+    { value: "", backgroundColor: "#FFF1F2" },
+  ];
+
+  const netRowIdx = lastRow + 1;
+  const netRow = [
+    { value: "NET RECEIVABLE (RECEIVE - PAY)", fontWeight: "bold" as const, backgroundColor: "#F8F7F4" },
+    { value: "", backgroundColor: "#F8F7F4" },
+    { value: `${entries.length} total`, fontWeight: "bold" as const, backgroundColor: "#F8F7F4" },
+    { type: "Formula" as const, value: `=D${netRowIdx}-D${netRowIdx + 1}`, fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#F8F7F4" },
+    { type: "Formula" as const, value: `=E${netRowIdx}-E${netRowIdx + 1}`, fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#F8F7F4" },
+    { type: "Formula" as const, value: `=F${netRowIdx}-F${netRowIdx + 1}`, fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#F8F7F4" },
+    { type: "Formula" as const, value: `=G${netRowIdx}-G${netRowIdx + 1}`, fontWeight: "bold" as const, format: "#,##0.00", backgroundColor: "#F8F7F4" },
+    { value: "", backgroundColor: "#F8F7F4" },
+    { value: "", backgroundColor: "#F8F7F4" },
   ];
 
   const blob = await writeExcelFile([
     {
       sheet: "Udhaar Ledger",
-      data: [headerRow, ...dataRows, totalRow] as never,
+      data: [headerRow, ...dataRows, receiveTotalRow, payTotalRow, netRow] as never,
       stickyRowsCount: 1,
       columns: [
         { width: 20 },
@@ -132,7 +164,7 @@ export async function exportContactDebtPdf(
       React.createElement(
         Text,
         { style: styles.sub },
-        `Phone: ${contact.phone || "-"} · UPI: ${contact.upiId || "-"} · Generated ${new Date().toLocaleDateString("en-IN")}`
+        `Phone: ${contact.phone || "-"} · UPI: ${contact.upiId || "-"} · Generated ${formatDisplayDate(new Date())}`
       ),
       React.createElement(Text, { style: styles.sectionTitle }, "Active & Historical Entries"),
       React.createElement(
@@ -150,7 +182,7 @@ export async function exportContactDebtPdf(
         return React.createElement(
           View,
           { key: e.id, style: styles.row },
-          React.createElement(Text, { style: styles.c1 }, e.startDate),
+          React.createElement(Text, { style: styles.c1 }, formatDisplayDate(e.startDate)),
           React.createElement(
             Text,
             { style: styles.c2 },
@@ -167,7 +199,7 @@ export async function exportContactDebtPdf(
         React.createElement(
           View,
           { key: p.id, style: styles.row },
-          React.createElement(Text, { style: { width: "20%" } }, p.date),
+          React.createElement(Text, { style: { width: "20%" } }, formatDisplayDate(p.date)),
           React.createElement(Text, { style: { width: "55%" } }, `${p.paymentMode.toUpperCase()} · ${p.note || "Partial payment"}`),
           React.createElement(Text, { style: { width: "25%", textAlign: "right" } }, fmt(p.amount))
         )

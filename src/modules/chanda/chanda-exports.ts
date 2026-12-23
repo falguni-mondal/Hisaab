@@ -7,7 +7,7 @@ import {
   getEntryDue,
   resolveBookColumns,
 } from "@/modules/chanda/book-config";
-import type { ChandaBook, ChandaEntry, NumberingLocale } from "@/types/hisaab";
+import type { ChandaBook, ChandaEntry, NumberingLocale, Paise } from "@/types/hisaab";
 
 function safeFilename(raw: string): string {
   return raw
@@ -60,7 +60,7 @@ export async function exportChandaCsv(
       paiseToRupees(getEntryDue(e)).toFixed(2),
       e.receiptNo || "",
       e.paymentMode.toUpperCase(),
-      ...(showDate ? [e.date] : []),
+      ...(showDate ? [formatDisplayDate(e.date)] : []),
       e.collectorName || "",
       e.note || "",
     ];
@@ -120,7 +120,7 @@ export async function exportChandaExcel(
     { type: Number, value: paiseToRupees(getEntryDue(e)), format: "#,##0.00" },
     { type: String, value: e.receiptNo || "" },
     { type: String, value: e.paymentMode.toUpperCase() },
-    ...(showDate ? [{ type: String, value: e.date }] : []),
+    ...(showDate ? [{ type: String, value: formatDisplayDate(e.date) }] : []),
     { type: String, value: e.collectorName || "" },
     { type: String, value: e.note || "" },
   ]);
@@ -218,6 +218,8 @@ export async function exportChandaPdf(
   const meta = BOOK_TYPE_CONFIG[book.bookType];
   const { showSerialNo, showDate } = resolveBookColumns(book);
   const summary = computeBookSummary(entries);
+  const fmt = (p: Paise, omitZeroPaise = false) =>
+    `Rs. ${formatCurrency(p, { locale, hideSymbol: true, omitZeroPaise })}`;
 
   // Redistribute hidden column widths to Name so the PDF table stays 100% aligned
   const nameWidthPct = 26 + (showSerialNo ? 0 : 6) + (showDate ? 0 : 12);
@@ -321,7 +323,7 @@ export async function exportChandaPdf(
           React.createElement(
             Text,
             { style: styles.kpiVal },
-            formatCurrency(summary.totalTarget, { locale })
+            fmt(summary.totalTarget)
           )
         ),
         React.createElement(
@@ -335,7 +337,7 @@ export async function exportChandaPdf(
           React.createElement(
             Text,
             { style: { ...styles.kpiVal, color: "#16A34A" } },
-            formatCurrency(summary.totalCollected, { locale })
+            fmt(summary.totalCollected)
           )
         ),
         React.createElement(
@@ -349,7 +351,7 @@ export async function exportChandaPdf(
           React.createElement(
             Text,
             { style: { ...styles.kpiVal, color: "#E11D48" } },
-            formatCurrency(summary.totalDue, { locale })
+            fmt(summary.totalDue)
           )
         ),
         React.createElement(
@@ -363,7 +365,7 @@ export async function exportChandaPdf(
           React.createElement(
             Text,
             { style: styles.kpiVal },
-            `${formatCurrency(summary.realizedAverage, { locale, omitZeroPaise: true })} / ${formatCurrency(summary.expectedAverage, { locale, omitZeroPaise: true })}`
+            `${fmt(summary.realizedAverage, true)} / ${fmt(summary.expectedAverage, true)}`
           )
         )
       ),
@@ -401,21 +403,21 @@ export async function exportChandaPdf(
           React.createElement(
             Text,
             { style: styles.cTarget },
-            formatCurrency(e.payToAmount, { locale })
+            fmt(e.payToAmount)
           ),
           React.createElement(
             Text,
             { style: styles.cPaid },
-            formatCurrency(e.paidAmount, { locale })
+            fmt(e.paidAmount)
           ),
           React.createElement(
             Text,
             { style: styles.cDue },
-            formatCurrency(getEntryDue(e), { locale })
+            fmt(getEntryDue(e))
           ),
-          React.createElement(Text, { style: styles.cRef }, e.receiptNo || "—"),
+          React.createElement(Text, { style: styles.cRef }, e.receiptNo || "-"),
           showDate
-            ? React.createElement(Text, { style: styles.cDate }, e.date)
+            ? React.createElement(Text, { style: styles.cDate }, formatDisplayDate(e.date))
             : null
         )
       ),

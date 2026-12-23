@@ -2,7 +2,7 @@ import { exportFile } from "@/lib/export-file";
 import { formatDisplayDate } from "@/lib/utils";
 import { formatCurrency } from "@/lib/money";
 import type { TripAnalytics } from "@/modules/trip/settlement-engine";
-import type { NumberingLocale, Trip, TripExpense } from "@/types/hisaab";
+import type { NumberingLocale, Paise, Trip, TripExpense } from "@/types/hisaab";
 
 function safeSlug(raw: string): string {
   return raw
@@ -24,6 +24,10 @@ export async function exportTripPdf(params: {
   const { Document, Page, StyleSheet, Text, View, pdf } = await import(
     "@react-pdf/renderer"
   );
+  const fmt = (p: Paise, showSign = false) => {
+    const sign = showSign && p > 0 ? "+" : p < 0 ? "-" : "";
+    return `${sign}Rs. ${formatCurrency(Math.abs(p), { locale, hideSymbol: true })}`;
+  };
 
   const styles = StyleSheet.create({
     page: { padding: 28, fontSize: 9, fontFamily: "Helvetica", color: "#132238" },
@@ -98,7 +102,7 @@ export async function exportTripPdf(params: {
           React.createElement(
             Text,
             { style: styles.sub },
-            `${trip.startDate} to ${trip.endDate} · ${analytics.tripDays} days · ${analytics.balances.length} travelers`
+            `${formatDisplayDate(trip.startDate)} to ${formatDisplayDate(trip.endDate)} · ${analytics.tripDays} days · ${analytics.balances.length} travelers`
           )
         ),
         React.createElement(
@@ -117,7 +121,7 @@ export async function exportTripPdf(params: {
           React.createElement(
             Text,
             { style: styles.kpiVal },
-            formatCurrency(analytics.totalSpend, { locale })
+            fmt(analytics.totalSpend)
           )
         ),
         React.createElement(
@@ -127,7 +131,7 @@ export async function exportTripPdf(params: {
           React.createElement(
             Text,
             { style: styles.kpiVal },
-            formatCurrency(analytics.avgPerPerson, { locale })
+            fmt(analytics.avgPerPerson)
           )
         ),
         React.createElement(
@@ -137,7 +141,7 @@ export async function exportTripPdf(params: {
           React.createElement(
             Text,
             { style: styles.kpiVal },
-            formatCurrency(analytics.avgPerDay, { locale })
+            fmt(analytics.avgPerDay)
           )
         ),
         trip.kittyEnabled
@@ -148,7 +152,7 @@ export async function exportTripPdf(params: {
               React.createElement(
                 Text,
                 { style: styles.kpiVal },
-                formatCurrency(analytics.kittyRemaining, { locale })
+                fmt(analytics.kittyRemaining)
               )
             )
           : null
@@ -176,7 +180,7 @@ export async function exportTripPdf(params: {
               React.createElement(
                 Text,
                 { style: { fontWeight: "bold", color: "#0D9488" } },
-                formatCurrency(t.amount, { locale })
+                fmt(t.amount)
               )
             )
           ),
@@ -217,12 +221,12 @@ export async function exportTripPdf(params: {
           React.createElement(
             Text,
             { style: { width: "24%", textAlign: "right" } },
-            formatCurrency(b.totalContributed, { locale })
+            fmt(b.totalContributed)
           ),
           React.createElement(
             Text,
             { style: { width: "24%", textAlign: "right" } },
-            formatCurrency(b.totalConsumed, { locale })
+            fmt(b.totalConsumed)
           ),
           React.createElement(
             Text,
@@ -239,7 +243,7 @@ export async function exportTripPdf(params: {
                       : "#64748B",
               },
             },
-            formatCurrency(b.netBalance, { locale, showSign: true })
+            fmt(b.netBalance, true)
           )
         )
       ),
@@ -269,7 +273,7 @@ export async function exportTripPdf(params: {
             style: i % 2 === 1 ? [styles.row, styles.rowAlt] : styles.row,
             wrap: false,
           },
-          React.createElement(Text, { style: { width: "16%" } }, exp.date),
+          React.createElement(Text, { style: { width: "16%" } }, formatDisplayDate(exp.date)),
           React.createElement(
             Text,
             { style: { width: "36%" } },
@@ -288,7 +292,7 @@ export async function exportTripPdf(params: {
           React.createElement(
             Text,
             { style: { width: "18%", textAlign: "right", fontWeight: "bold" } },
-            formatCurrency(exp.totalAmount, { locale })
+            fmt(exp.totalAmount)
           )
         )
       )
