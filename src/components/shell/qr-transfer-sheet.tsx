@@ -329,14 +329,23 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
     return () => window.clearInterval(id);
   }, [open, mode, isPlaying, fps, qrDataUrls.length]);
 
-  const canGenerate = useMemo(() => {
+  const generateDisabledReason = useMemo(() => {
     if (selectedModule === "invoice") {
-      if (rowFilter === "selected") return selectedRowIds.length > 0;
-      return selectableRows.length > 0;
+      if (rowFilter === "selected" && selectedRowIds.length === 0) {
+        return "Select at least 1 invoice item to generate a QR code.";
+      }
+      if (selectableRows.length === 0) {
+        return "No invoice records available to share yet.";
+      }
+      return null;
     }
-    if (!selectedEntityId) return false;
-    if (rowFilter === "selected") return selectedRowIds.length > 0;
-    return true;
+    if (!selectedEntityId) {
+      return "Select an item above to generate a QR transfer.";
+    }
+    if (rowFilter === "selected" && selectedRowIds.length === 0) {
+      return "Pick at least 1 record above to include in this QR transfer.";
+    }
+    return null;
   }, [
     selectedModule,
     selectedEntityId,
@@ -344,6 +353,8 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
     selectedRowIds.length,
     selectableRows.length,
   ]);
+
+  const canGenerate = generateDisabledReason === null;
 
   const handleGenerateQr = async () => {
     setShareError(null);
@@ -1020,11 +1031,17 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
                   </p>
                 )}
 
+                {generateDisabledReason && !busyShare && (
+                  <p className="text-xs text-ink-muted">
+                    {generateDisabledReason}
+                  </p>
+                )}
+
                 <button
                   type="button"
                   disabled={!canGenerate || busyShare}
                   onClick={() => void handleGenerateQr()}
-                  className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-45 transition-opacity cursor-pointer"
+                  className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity cursor-pointer"
                 >
                   {busyShare ? (
                     <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1195,7 +1212,7 @@ export function QrTransferSheet({ open, onClose }: QrTransferSheetProps) {
                           0
                       }
                       onClick={() => void handleApplyMerge()}
-                      className="min-h-[44px] rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer"
+                      className="min-h-[44px] rounded-xl bg-accent text-accent-fg text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                     >
                       {busyMerge ? (
                         <RefreshCw className="h-4 w-4 animate-spin" />

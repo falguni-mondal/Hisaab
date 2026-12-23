@@ -37,6 +37,7 @@ import {
   type HardwarePermissionState,
 } from "@/lib/hardware-permissions";
 import { formatCurrency } from "@/lib/money";
+import { showToast } from "@/lib/ui-feedback";
 import { cn, getLocalIsoDate } from "@/lib/utils";
 
 interface SettingsSheetProps {
@@ -74,13 +75,21 @@ export function SettingsSheet({
   const [newPin, setNewPin] = useState("");
   const [showCurrentPin, setShowCurrentPin] = useState(false);
   const [showNewPin, setShowNewPin] = useState(false);
-  const [pinMsg, setPinMsg] = useState<string | null>(null);
+  const [pinFeedback, setPinFeedback] = useState<{
+    tone: "error" | "success";
+    text: string;
+  } | null>(null);
+  const [highlightCurrentPin, setHighlightCurrentPin] = useState(false);
+  const currentPinInputRef = useRef<HTMLInputElement | null>(null);
 
   // Vault states
   const [passphrase, setPassphrase] = useState("");
   const [showPassphrase, setShowPassphrase] = useState(false);
   const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
-  const [vaultMsg, setVaultMsg] = useState<string | null>(null);
+  const [vaultFeedback, setVaultFeedback] = useState<{
+    tone: "error" | "success";
+    text: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -92,6 +101,9 @@ export function SettingsSheet({
   useEffect(() => {
     if (!open) return;
     setPermMsg(null);
+    setPinFeedback(null);
+    setHighlightCurrentPin(false);
+    setVaultFeedback(null);
     void queryHardwarePermission("camera").then(setCameraPerm);
     void queryHardwarePermission("microphone").then(setMicPerm);
   }, [open]);
@@ -119,41 +131,85 @@ export function SettingsSheet({
   };
 
   const handleSavePin = async () => {
-    setPinMsg(null);
+    setPinFeedback(null);
+    setHighlightCurrentPin(false);
     try {
       if (pinEnabled) {
-        const valid = await verifyLocalPin(currentPin);
-        if (!valid) {
-          setPinMsg("Current PIN is incorrect.");
+        if (currentPin.trim().length < 4) {
+          const msg = "Enter your current 4–6 digit PIN first to update.";
+          setPinFeedback({ tone: "error", text: msg });
+          setHighlightCurrentPin(true);
+          currentPinInputRef.current?.focus();
+          showToast({ message: msg, tone: "error" });
           return;
         }
+        const valid = await verifyLocalPin(currentPin);
+        if (!valid) {
+          const msg = "Current PIN is incorrect.";
+          setPinFeedback({ tone: "error", text: msg });
+          setHighlightCurrentPin(true);
+          currentPinInputRef.current?.focus();
+          showToast({ message: msg, tone: "error" });
+          return;
+        }
+      }
+      if (newPin.trim().length < 4) {
+        const msg = "Enter a new 4–6 digit PIN.";
+        setPinFeedback({ tone: "error", text: msg });
+        showToast({ message: msg, tone: "error" });
+        return;
       }
       await setLocalPin(newPin);
       sessionStorage.setItem("hisaab-pin-unlocked", "1");
       setCurrentPin("");
       setNewPin("");
       await onPinChanged();
-      setPinMsg("Local PIN lock saved.");
+      const okMsg = pinEnabled ? "PIN lock updated." : "Local PIN lock enabled.";
+      setPinFeedback({ tone: "success", text: okMsg });
+      showToast({ message: okMsg, tone: "success" });
     } catch (err) {
-      setPinMsg(err instanceof Error ? err.message : "Failed to save PIN.");
+      const msg = err instanceof Error ? err.message : "Failed to save PIN.";
+      setPinFeedback({ tone: "error", text: msg });
+      showToast({ message: msg, tone: "error" });
     }
   };
 
   const handleRemovePin = async () => {
-    setPinMsg(null);
-    const valid = await verifyLocalPin(currentPin);
-    if (!valid) {
-      setPinMsg("Enter your current PIN to disable lock.");
-      return;
+    setPinFeedback(null);
+    setHighlightCurrentPin(false);
+    try {
+      if (currentPin.trim().length < 4) {
+        const msg = "Enter your current PIN above first, then tap Disable.";
+        setPinFeedback({ tone: "error", text: msg });
+        setHighlightCurrentPin(true);
+        currentPinInputRef.current?.focus();
+        showToast({ message: msg, tone: "error" });
+        return;
+      }
+      const valid = await verifyLocalPin(currentPin);
+      if (!valid) {
+        const msg = "Current PIN is incorrect. Enter the right PIN to disable lock.";
+        setPinFeedback({ tone: "error", text: msg });
+        setHighlightCurrentPin(true);
+        currentPinInputRef.current?.focus();
+        showToast({ message: msg, tone: "error" });
+        return;
+      }
+      await clearLocalPin();
+      setCurrentPin("");
+      setNewPin("");
+      await onPinChanged();
+      setPinFeedback({ tone: "success", text: "PIN lock disabled." });
+      showToast({ message: "PIN lock disabled", tone: "success" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to disable PIN.";
+      setPinFeedback({ tone: "error", text: msg });
+      showToast({ message: msg, tone: "error" });
     }
-    await clearLocalPin();
-    setCurrentPin("");
-    await onPinChanged();
-    setPinMsg("PIN lock removed.");
   };
 
   const handleExportVault = async () => {
-    setVaultMsg(null);
+    setVaultFeedback(null);
     setBusy(true);
     try {
       const blob = await exportEncryptedVault(passphrase);
@@ -164,9 +220,12 @@ export function SettingsSheet({
         mimeType: "application/json",
         title: "Hisaab Encrypted Vault Backup",
       });
-      setVaultMsg("Encrypted backup exported cleanly.");
+      setVaultFeedback({ tone: "success", text: "Encrypted backup exported cleanly." });
+      showToast({ message: "Encrypted backup exported", tone: "success" });
     } catch (err) {
-      setVaultMsg(err instanceof Error ? err.message : "Export failed.");
+      const msg = err instanceof Error ? err.message : "Export failed.";
+      setVaultFeedback({ tone: "error", text: msg });
+      showToast({ message: msg, tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -177,7 +236,7 @@ export function SettingsSheet({
     e.target.value = "";
     if (!file) return;
 
-    setVaultMsg(null);
+    setVaultFeedback(null);
     setBusy(true);
     try {
       const text = await file.text();
@@ -186,9 +245,13 @@ export function SettingsSheet({
         passphrase,
         restoreMode
       );
-      setVaultMsg(`Restored ${importedRecords} records (${restoreMode} mode).`);
+      const msg = `Restored ${importedRecords} records (${restoreMode} mode).`;
+      setVaultFeedback({ tone: "success", text: msg });
+      showToast({ message: msg, tone: "success" });
     } catch (err) {
-      setVaultMsg(err instanceof Error ? err.message : "Restore failed.");
+      const msg = err instanceof Error ? err.message : "Restore failed.";
+      setVaultFeedback({ tone: "error", text: msg });
+      showToast({ message: msg, tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -438,15 +501,31 @@ export function SettingsSheet({
           </div>
 
           {pinEnabled && (
+            <p className="text-[11px] text-ink-muted">
+              Enter your current PIN below to update or disable lock.
+            </p>
+          )}
+
+          {pinEnabled && (
             <div className="relative">
               <input
+                ref={currentPinInputRef}
                 type={showCurrentPin ? "text" : "password"}
                 inputMode="numeric"
                 maxLength={6}
                 value={currentPin}
-                onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
-                placeholder="Current PIN (4–6 digits)"
-                className="w-full min-h-[44px] rounded-xl bg-canvas border border-border pl-3.5 pr-11 text-sm font-mono text-ink"
+                onChange={(e) => {
+                  setCurrentPin(e.target.value.replace(/\D/g, ""));
+                  setHighlightCurrentPin(false);
+                  setPinFeedback(null);
+                }}
+                placeholder="Current PIN (required to update or disable)"
+                className={cn(
+                  "w-full min-h-[44px] rounded-xl bg-canvas border pl-3.5 pr-11 text-sm font-mono text-ink transition-colors",
+                  highlightCurrentPin
+                    ? "border-expense ring-2 ring-expense/20"
+                    : "border-border"
+                )}
               />
               <button
                 type="button"
@@ -469,8 +548,11 @@ export function SettingsSheet({
               inputMode="numeric"
               maxLength={6}
               value={newPin}
-              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
-              placeholder={pinEnabled ? "New PIN (4–6 digits)" : "Set 4–6 digit PIN"}
+              onChange={(e) => {
+                setNewPin(e.target.value.replace(/\D/g, ""));
+                setPinFeedback(null);
+              }}
+              placeholder={pinEnabled ? "New PIN (4–6 digits, only if updating)" : "Set 4–6 digit PIN"}
               className="w-full min-h-[44px] rounded-xl bg-canvas border border-border pl-3.5 pr-11 text-sm font-mono text-ink"
             />
             <button
@@ -487,6 +569,20 @@ export function SettingsSheet({
             </button>
           </div>
 
+          {pinFeedback && (
+            <p
+              role={pinFeedback.tone === "error" ? "alert" : "status"}
+              className={cn(
+                "rounded-xl border px-3 py-2 text-xs font-medium",
+                pinFeedback.tone === "error"
+                  ? "border-expense/30 bg-expense/10 text-expense"
+                  : "border-income/30 bg-income/10 text-income"
+              )}
+            >
+              {pinFeedback.text}
+            </p>
+          )}
+
           <div className="flex gap-2">
             <button
               type="button"
@@ -499,13 +595,12 @@ export function SettingsSheet({
               <button
                 type="button"
                 onClick={() => void handleRemovePin()}
-                className="min-h-[44px] px-3.5 rounded-xl border border-expense/40 text-expense text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-xl border border-expense/40 text-expense text-xs font-semibold cursor-pointer hover:bg-expense/10 transition-colors"
               >
                 Disable
               </button>
             )}
           </div>
-          {pinMsg && <p className="text-xs text-ink-muted">{pinMsg}</p>}
         </section>
 
         {/* 4. Encrypted Backup */}
@@ -559,12 +654,24 @@ export function SettingsSheet({
             </label>
           </div>
 
+          {restoreMode === "replace" && (
+            <p className="rounded-xl border border-pending/30 bg-pending/10 px-3 py-2 text-[11px] font-medium text-pending">
+              Full Replace permanently overwrites all current local data on this device with the backup file.
+            </p>
+          )}
+
+          {passphrase.trim().length < 6 && (
+            <p className="text-[11px] text-ink-muted">
+              Enter a passphrase of at least 6 characters to enable Export and Restore.
+            </p>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               disabled={busy || passphrase.trim().length < 6}
               onClick={() => void handleExportVault()}
-              className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Download className="h-4 w-4" />
               Export Vault
@@ -574,7 +681,7 @@ export function SettingsSheet({
               type="button"
               disabled={busy || passphrase.trim().length < 6}
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] rounded-xl bg-surface border border-border hover:border-accent text-xs font-semibold text-ink flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Import className="h-4 w-4" />
               Restore Vault
@@ -589,7 +696,19 @@ export function SettingsSheet({
             className="hidden"
           />
 
-          {vaultMsg && <p className="text-xs text-ink-muted">{vaultMsg}</p>}
+          {vaultFeedback && (
+            <p
+              role={vaultFeedback.tone === "error" ? "alert" : "status"}
+              className={cn(
+                "rounded-xl border px-3 py-2 text-xs font-medium",
+                vaultFeedback.tone === "error"
+                  ? "border-expense/30 bg-expense/10 text-expense"
+                  : "border-income/30 bg-income/10 text-income"
+              )}
+            >
+              {vaultFeedback.text}
+            </p>
+          )}
         </section>
       </div>
     </BottomSheet>

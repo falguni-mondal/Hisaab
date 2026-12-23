@@ -108,11 +108,18 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
     if (!locked) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (/^\d$/.test(e.key) && pin.length < 6) {
+        setError(null);
         setPin((prev) => prev + e.key);
       } else if (e.key === "Backspace") {
+        setError(null);
         setPin((prev) => prev.slice(0, -1));
-      } else if (e.key === "Enter" && pin.length >= 4) {
-        void handleSubmit(pin);
+      } else if (e.key === "Enter") {
+        if (pin.length >= 4) {
+          void handleSubmit(pin);
+        } else {
+          setError("Enter at least 4 digits");
+          shakeCard();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -162,9 +169,13 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
           ))}
         </div>
 
-        {error && (
-          <p className="text-xs font-medium text-expense">{error}</p>
-        )}
+        {error ? (
+          <p role="alert" className="text-xs font-medium text-expense">{error}</p>
+        ) : pin.length > 0 && pin.length < 4 ? (
+          <p className="text-[11px] text-ink-muted">
+            Enter at least 4 digits ({pin.length}/4)
+          </p>
+        ) : null}
 
         {/* Keypad */}
         <div className="grid grid-cols-3 gap-2.5">
@@ -213,7 +224,7 @@ export function PinLockOverlay({ locked, onUnlock }: PinLockOverlayProps) {
             type="button"
             disabled={pin.length < 4 || checking}
             onClick={() => void handleSubmit(pin)}
-            className="min-h-[52px] rounded-2xl bg-accent text-accent-fg text-sm font-semibold disabled:opacity-40 active:scale-95 transition-transform cursor-pointer"
+            className="min-h-[52px] rounded-2xl bg-accent text-accent-fg text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-transform cursor-pointer"
           >
             {checking ? "..." : "OK"}
           </button>
